@@ -393,6 +393,34 @@ function cargarBase() {
   return basePromesa;
 }
 
+// ── Códigos de barras: data/codigos.json, lazy, al abrir la cámara ───────────
+
+let codigos = null;         // { codigo: fila compacta } o null si no cargó
+let codigosPromesa = null;
+
+function cargarCodigos() {
+  codigosPromesa ??= fetch('data/codigos.json')
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => { codigos = d && typeof d.productos === 'object' ? d.productos : {}; })
+    .catch(() => { codigosPromesa = null; });
+  return codigosPromesa;
+}
+
+async function codigoLeido(codigo) {
+  const [escaner] = await Promise.all([import('./escaner.js'), cargarCodigos()]);
+  const al = codigos && escaner.alimentoDeCodigo(codigo, codigos[codigo]);
+  if (al) { abrirDetalleNuevo(al); return; }
+  // Uno que ya registraste a mano: se repite tal cual, como un chip.
+  const previa = ultimaEntradaPorId('COD-' + codigo);
+  if (previa) {
+    agregarEntradas(fecha, comidaDestino, [{ ...previa }],
+      `${previa.nombre} en ${COMIDA_LBL[comidaDestino].toLowerCase()}`);
+    return;
+  }
+  manual = { nombre: '', prot: '', carb: '', gras: '', codigo, sinBase: !codigos };
+  irVista('manual');
+}
+
 // ── Recientes y frecuentes ───────────────────────────────────────────────────
 
 // La última entrada registrada con ese id, buscando del día más nuevo al más
@@ -615,6 +643,9 @@ function htmlManual() {
       <button type="button" class="dia-volver" data-accion="manual-volver">${CHEV}<span>Buscar</span></button>
     </div>
     <h2 class="stitle dia-sub-titulo">Registrar a mano</h2>
+    ${manual.codigo ? `<p class="dia-vacio-s dia-codigo-aviso">${manual.sinBase
+      ? 'No se pudo cargar la base de códigos.'
+      : `El código ${esc(manual.codigo)} no está en la base.`} Regístralo una vez con los datos de su etiqueta y la próxima vez que lo escanees se agrega solo.</p>` : ''}
     <p class="dia-vacio-s">Escribe lo que comiste y sus macros (de la etiqueta o tu app de confianza). Las calorías se calculan solas.</p>
     <div class="fg"><label for="dia-m-nombre">Alimento</label>
       <input type="text" id="dia-m-nombre" data-rol="manual-campo" data-campo="nombre" maxlength="60" value="${esc(manual.nombre)}"></div>
@@ -650,7 +681,8 @@ function confirmarManual() {
     return;
   }
   const entrada = {
-    id: 'MANUAL-' + normalizarTexto(nombre).replace(/\s+/g, '-'),
+    // Con código escaneado, el id es el código: el siguiente escaneo lo encuentra.
+    id: manual.codigo ? 'COD-' + manual.codigo : 'MANUAL-' + normalizarTexto(nombre).replace(/\s+/g, '-'),
     nombre, gramos: 0, porcion: null,
     macros: { ...vals, kcalFuente: kcalDerivada(vals) },
     origen: 'base', ts: Date.now()
@@ -1080,6 +1112,9 @@ function htmlBuscar() {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8L20.5 20.5"/></svg>
         <input type="search" id="dia-buscar-input" data-rol="buscar-input" value="${esc(consulta)}"
           placeholder="Busca un alimento" autocomplete="off">
+        <button type="button" class="dia-escanear" data-accion="escanear" aria-label="Escanear código de barras">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
+        </button>
       </div>
     </div>
     ${normalizarTexto(consulta) === '' ? htmlChips() : ''}
@@ -1151,6 +1186,7 @@ function htmlDetalle() {
     <h2 class="stitle dia-sub-titulo">${esc(det.nombre)}</h2>
     ${campo}
     <div class="dia-vivo" data-zona="detalle-macros" aria-live="polite">${htmlVivo()}</div>
+    ${det.alimento?.fuente === 'Open Food Facts' ? '<p class="dia-vacio-s dia-off-nota">Datos de Open Food Facts, cargados por voluntarios: revisa que coincidan con la etiqueta.</p>' : ''}
     <div class="dia-campo">
       <div class="sec-lbl">Comida</div>
       <div class="sub-toggle" role="group" aria-label="Comida del día">
@@ -1275,6 +1311,10 @@ function alClick(ev) {
       break;
     case 'volver-dia':
       irVista('dia');
+      break;
+    case 'escanear':
+      cargarCodigos();   // en paralelo con la cámara: listo cuando haya lectura
+      import('./escaner.js').then(m => m.abrirEscaner({ alLeer: codigoLeido }));
       break;
     case 'reintentar-base':
       cargarBase();

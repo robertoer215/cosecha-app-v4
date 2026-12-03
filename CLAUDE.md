@@ -72,6 +72,18 @@ Detalle y decisiones de Roberto en `docs/arquitectura-rutinas-avanzadas.md`.
   parte principal. Texto de una serie: `textoSerie()` («7×60 + 3 + 2 RP»).
 - El círculo del foco no se mueve entre estados (los ±15 van a su derecha).
 
+## Diario: escáner de código de barras (3-dic-2026)
+- Botón de cámara en el buscador → `js/escaner.js` (lector `js/vendor/zxing.min.js`,
+  @zxing/library 0.23.0, Apache-2.0, se carga al abrir la cámara). EAN-13/8 y UPC-A/E;
+  UPC-A se normaliza a EAN-13 con 0 al frente (`normalizarCodigo`, igual que el script).
+- Base OFFLINE `data/codigos.json`: Open Food Facts filtrado a México con macros
+  completos, generado por `scripts/codigos_off.py` (re-correrlo para actualizar). El
+  código NO sale del teléfono. Licencia ODbL: el crédito va en la capa del escáner y
+  en el detalle; no quitarlo.
+- Lo que no está en la base se registra a mano con id `COD-<código>`; el siguiente
+  escaneo lo encuentra en el diario (`ultimaEntradaPorId`) y lo agrega directo.
+- iOS: `NSCameraUsageDescription` en `ios/App/App/Info.plist`.
+
 ## Arquitectura de Pedir (heredada)
 - `index.html` — markup, sin lógica inline salvo onclick que llaman funciones globales
 - `css/styles.css` — todos los estilos. Paleta crema + acento naranja (#C05A1F)

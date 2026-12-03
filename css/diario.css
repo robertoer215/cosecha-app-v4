@@ -240,6 +240,21 @@
 .dia-buscar-caja svg{width:20px;height:20px;color:var(--muted-ink);flex-shrink:0}
 .dia-buscar-caja input,.dia-buscar-caja #dia-buscar-input{flex:1;min-width:0;min-height:48px;border:0;border-bottom:0;background:transparent;padding:0;font-family:var(--sans);font-size:16px;color:var(--text);outline:none;box-shadow:none}
 
+/* ── Escáner de código de barras ─────────────────────────────────────────── */
+.dia-escanear{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:-10px;flex-shrink:0;padding:0;border:0;border-radius:var(--r-pill);background:transparent;color:var(--accent-ink);cursor:pointer}
+.dia-buscar-caja .dia-escanear svg{width:24px;height:24px;color:currentColor}
+.dia-escanear:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.dia-codigo-aviso{margin-bottom:8px;color:var(--text)}
+.dia-off-nota{margin:12px 0 20px}
+.esc-capa{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column}
+.esc-video{flex:1;width:100%;min-height:0;object-fit:cover}
+.esc-marco{position:absolute;left:12%;right:12%;top:30%;height:22%;border:2px solid var(--ember);border-radius:var(--r-sm);box-shadow:0 0 0 100vmax rgba(0,0,0,.45);pointer-events:none}
+.esc-pie{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.esc-msg{margin:0;color:#fff;font-size:15px;line-height:1.4}
+.esc-cerrar{background:var(--bg);color:var(--text);min-width:160px}
+.esc-cerrar:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+.esc-credito{margin:0;color:rgba(255,255,255,.75);font-size:11px}
+
 /* ── Resultados por secciones: Alimentos · Platillos · Del menú COSECHA ──── */
 .dia-res-sec{margin-top:18px}
 .dia-res-sec:first-child{margin-top:8px}
