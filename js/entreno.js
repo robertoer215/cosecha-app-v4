@@ -1114,6 +1114,8 @@ function cerrarBarraDescanso() {
 // (inicioMs de la sesión, finMs del descanso) en cada tic.
 function tic() {
   if (!sesion || sesion.finMs) return;
+  // En otra pestaña no hay nada que repintar: solo se vigila el fin del descanso.
+  if (ctx.raiz.hidden) { revisarFinDescanso(); return; }
   const crono = ctx.raiz.querySelector('.en-crono');
   if (crono) crono.textContent = formatear((Date.now() - sesion.inicioMs) / 1000);
   pintarDescanso();
@@ -3540,7 +3542,8 @@ function dibujarOrbe(lienzo, t, quieto) {
 function animarOrbe() {
   orbeRaf = 0;
   const lienzo = ctx.raiz?.querySelector('.en-foco-orbe');
-  if (!lienzo) return;
+  // Con Entrenar oculto el bucle se apaga; al volver, render() lo arranca.
+  if (!lienzo || ctx.raiz.hidden) return;
   // Con "reducir movimiento" no hay bucle: ni respira ni gira, y lo que resta
   // del descanso se repinta una vez por segundo desde pintarFoco.
   const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

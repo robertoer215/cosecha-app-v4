@@ -107,7 +107,7 @@ export function iniciarGuia() {
     if (actual && (e.target.closest?.(actual.tip.sel) || actual.el.closest('summary, button')?.contains(e.target))) cerrar();
   }, true);
   new MutationObserver(programar).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'open'] });
-  addEventListener('scroll', () => { requestAnimationFrame(colocar); programar(); }, { passive: true });
+  addEventListener('scroll', () => { if (actual) requestAnimationFrame(colocar); programar(); }, { passive: true });
   addEventListener('resize', programar);
   programar();
 }

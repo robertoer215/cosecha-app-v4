@@ -1391,9 +1391,14 @@ function alInput(ev) {
     consulta = ev.target.value;
     verMasSeccion = null;
     // Solo la zona de resultados: repintar el campo mataría el foco y el cursor.
-    const zona = raiz.querySelector('[data-zona="resultados"]');
-    if (zona) zona.innerHTML = htmlResultados();
-    anunciarResultados();
+    // Espera un respiro entre teclas (como la biblioteca de Entrenar): buscar en
+    // 1 496 alimentos por cada letra trababa el teclado.
+    clearTimeout(ev.target._t);
+    ev.target._t = setTimeout(() => {
+      const zona = raiz.querySelector('[data-zona="resultados"]');
+      if (zona) zona.innerHTML = htmlResultados();
+      anunciarResultados();
+    }, 160);
     // Los chips viven fuera de esa zona: con texto se ocultan, sin texto vuelven.
     const chips = raiz.querySelector('.dia-chips-zona');
     if (chips && normalizarTexto(consulta) !== '') chips.hidden = true;
