@@ -1111,11 +1111,12 @@ function htmlBuscar() {
       <div class="dia-buscar-caja">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8L20.5 20.5"/></svg>
         <input type="search" id="dia-buscar-input" data-rol="buscar-input" value="${esc(consulta)}"
-          placeholder="Busca un alimento" autocomplete="off">
-        <button type="button" class="dia-escanear" data-accion="escanear" aria-label="Escanear código de barras">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
-        </button>
+          placeholder="Busca un alimento o escanéalo" autocomplete="off">
       </div>
+      <button type="button" class="dia-escanear" data-accion="escanear">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
+        <span>Escanear código de barras</span>
+      </button>
     </div>
     ${normalizarTexto(consulta) === '' ? htmlChips() : ''}
     <div data-zona="resultados">${htmlResultados()}</div>
