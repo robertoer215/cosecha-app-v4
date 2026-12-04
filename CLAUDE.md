@@ -102,6 +102,11 @@ Top 5 de `../documentos/whoop-vs-cosecha-entrenar-2026-12-04.md`, aprobado por R
   sin modal: desmarcar no borra datos, cancela el descanso y la deja como siguiente). «− Serie»
   sobre una serie hecha pide 2 toques en la lista y no se permite desde el foco; «Quitar
   ejercicio» dice cuántas series hechas se pierden.
+- **Palomear a mano:** si hay otra serie cronometrándose, su cronómetro se para y ella sigue
+  pendiente (nunca se marca sola). «Siguiente» se queda en el tramo palomeado
+  (`siguienteEnTramo`: el ejercicio o su superserie por rondas) vía `sesion.elegida`.
+- «+ Serie»/«− Serie» anuncian el total nuevo; los «Empezar · Día N» llevan `aria-label` con el
+  nombre de la rutina (había etiquetas iguales entre rutinas).
 - No se hizo: impedir palomear con 0 reps (choca con «peso y reps opcionales», 31-oct-2026).
 
 ## Mejoras de los early adopters (4-dic-2026)

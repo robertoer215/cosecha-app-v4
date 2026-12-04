@@ -15,7 +15,7 @@ import { epley1RM, volumenSesion, seriesPorGrupo, ultimaVez,
          siguienteParte, textoSerie, planDesdeSeries, sinCalentamientos, resumenTecnica, tecnicaDe, previasPorSerie,
          rutinasPorNivel, NIVELES, heredarASiguiente, usaCarga, seriesHechas,
          textoEjerciciosPorDia, textoPlanEjercicio,
-         serieQueToca, moverEnSesion, ejercicioCompleto, ultimaSerieHecha } from '../js/entreno.js';
+         serieQueToca, moverEnSesion, ejercicioCompleto, ultimaSerieHecha, siguienteEnTramo } from '../js/entreno.js';
 import { migrar, importarJSON } from '../js/almacen.js';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -855,4 +855,18 @@ test('ejercicioCompleto y ultimaSerieHecha', () => {
   ejs[0].series[0].tsHecha = 10; ejs[0].series[1].tsHecha = 30; ejs[1].series[0].tsHecha = 20;
   assert.deepEqual(ultimaSerieHecha(ejs), { idx: 0, serie: 1 });
   assert.equal(ultimaSerieHecha([ejV('a', 0, 3)]), null);
+});
+
+test('siguienteEnTramo: sigue en el ejercicio palomeado (o su superserie por rondas)', () => {
+  const s = h => ({ hecha: h });
+  const ejs = [
+    { series: [s(false), s(false)] },
+    { superGrupo: 1, series: [s(true), s(false)] },
+    { superGrupo: 1, series: [s(false), s(false)] },
+    { series: [s(true), s(true)] }
+  ];
+  assert.deepEqual(siguienteEnTramo(ejs, 1), { idx: 2, serie: 0 });   // la ronda 1 de la pareja
+  assert.deepEqual(siguienteEnTramo(ejs, 2), { idx: 2, serie: 0 });
+  assert.deepEqual(siguienteEnTramo(ejs, 0), { idx: 0, serie: 0 });
+  assert.equal(siguienteEnTramo(ejs, 3), null);                         // completo: manda el orden
 });

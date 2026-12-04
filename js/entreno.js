@@ -149,6 +149,21 @@ export function siguientePendiente(ejercicios) {
   return null;
 }
 
+// La siguiente pendiente DENTRO del tramo de `idx` (el ejercicio suelto o su
+// superserie entera, por rondas). Al palomear a mano fuera de orden, «Siguiente»
+// sigue en ese ejercicio en vez de volver al primero de la lista.
+export function siguienteEnTramo(ejercicios, idx) {
+  const ejs = ejercicios || [];
+  const g = ejs[idx]?.superGrupo;
+  let a = idx, z = idx;
+  if (g != null) {
+    while (a > 0 && ejs[a - 1]?.superGrupo === g) a--;
+    while (z + 1 < ejs.length && ejs[z + 1]?.superGrupo === g) z++;
+  }
+  const r = siguientePendiente(ejs.slice(a, z + 1));
+  return r ? { idx: r.idx + a, serie: r.serie } : null;
+}
+
 // La serie que toca AHORA (patrón WHOOP, 4-dic-2026): la que el usuario eligió
 // con «Hacer ahora» mientras siga pendiente; si no eligió o ya la hizo, la del
 // orden de la sesión. Elegir no cambia el orden: solo adelanta esa serie.
@@ -1039,6 +1054,17 @@ function alPalomear(idxEj, idxSerie, fila) {
   if (c && c.idx === idxEj && c.serie === idxSerie) {
     if (serie.hecha) serie.durS = Math.round((serie.tsHecha - c.inicioMs) / 1000);
     sesion.serieEnCurso = null;
+  } else if (serie.hecha && serieEnCursoValida()) {
+    // Palomear OTRA serie con una cronometrándose dejaba dos estados a la vez:
+    // el cronómetro se para y esa serie sigue pendiente (no se inventa que se hizo).
+    const ejC = sesion.ejercicios[c.idx];
+    sesion.serieEnCurso = null;
+    anunciar(`Se paró el cronómetro de ${ejC.nombre}, serie ${c.serie + 1}: sigue pendiente.`);
+  }
+  // Fuera de orden, «Siguiente» se queda en el ejercicio que estás haciendo.
+  if (serie.hecha) {
+    const t = siguienteEnTramo(sesion.ejercicios, idxEj);
+    if (t) sesion.elegida = t;
   }
   prepararAudio();
   if (serie.hecha) vibrarSerie();
@@ -1517,7 +1543,8 @@ function pintarPanelRutinas(panel) {
           ${dias.length > 1 ? `<div class="en-rut-dia-nom">${esc(d.nombre)}</div>` : ''}
           <ol class="en-rut-ejs">${filas.join('')}</ol>
           <button type="button" class="en-btn en-btn-ghost" data-acc="rutina"
-            data-origen="${origen}" data-rid="${esc(r.id)}" data-dia="${i}">Empezar ${dias.length > 1 ? '· ' + esc(d.nombre) : esc(r.nombre)}</button>
+            data-origen="${origen}" data-rid="${esc(r.id)}" data-dia="${i}"
+            aria-label="Empezar ${esc(r.nombre)}${dias.length > 1 ? ' · ' + esc(d.nombre) : ''}">Empezar ${dias.length > 1 ? '· ' + esc(d.nombre) : esc(r.nombre)}</button>
         </div>`; }).join('')}
       </div>
       ${origen === 'mia' ? `<div class="en-rut-borrar">
@@ -3578,6 +3605,8 @@ function pintarVivo(raiz) {
       ej.series.push(serieVacia(ej.series[ej.series.length - 1]));
       persistir();
       render();
+      // El aviso de «Serie 1 de 4…» quedaba viejo: se dice el total nuevo.
+      anunciar(`${ej.nombre}: ${ej.series.length} series.`);
     } else if (acc === 'menos-serie') {
       const idx = +b.dataset.idx, ej = sesion.ejercicios[idx];
       // Quitar una serie YA HECHA borra trabajo registrado: pide un segundo
@@ -3596,6 +3625,7 @@ function pintarVivo(raiz) {
         if (sesion.descanso?.micro && sesion.descanso.idx === idx && sesion.descanso.micro.serie >= ej.series.length) { descansoObj = null; delete sesion.descanso; }
         persistir();
         render();
+        anunciar(`${ej.nombre}: ${ej.series.length} ${ej.series.length === 1 ? 'serie' : 'series'}.`);
       }
     } else if (acc === 'quitar-ej') {
       const nHechas = (sesion.ejercicios[+b.dataset.idx]?.series || []).filter(s => s.hecha).length;
