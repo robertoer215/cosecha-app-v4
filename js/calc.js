@@ -127,6 +127,30 @@ export const PESO_MACRO = { prot: 2, carb: 1, gras: 1 };
 // El mismo ±4 g por macro que ya usa el resumen para pintar "En tu meta".
 export const UMBRAL_G = 4;
 
+// Las kcal que se MUESTRAN en Pedir: 4P+4C+9G, la misma cuenta del Diario y de
+// la meta. Las de etiqueta (mac().kcal) siguen viajando a cocina y al QR.
+export function kcalDeMacros(m) {
+  return Math.round(4 * m.prot + 4 * m.carb + 9 * m.gras);
+}
+
+// El plato en una frase, sin números, con el mismo ±UMBRAL_G del resumen.
+export function veredictoPlato(macros, meta) {
+  const NOMBRE = { prot: 'proteína', carb: 'carbohidratos', gras: 'grasas' };
+  const faltan = [], sobran = [];
+  for (const k of ['prot', 'carb', 'gras']) {
+    const d = Math.round(macros[k] - meta[k]);
+    if (d < -UMBRAL_G) faltan.push(NOMBRE[k]);
+    else if (d > UMBRAL_G) sobran.push(NOMBRE[k]);
+  }
+  if (!faltan.length && !sobran.length) return { ok: true, texto: 'Tu plato está balanceado ✓' };
+  const lista = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
+  const partes = [];
+  // «Le falta proteína», pero «Le faltan carbohidratos» y «Le faltan proteína y grasas».
+  if (faltan.length) partes.push(`${faltan.length > 1 || faltan[0] !== NOMBRE.prot ? 'Le faltan' : 'Le falta'} ${lista(faltan)}`);
+  if (sobran.length) partes.push(`${partes.length ? 'vas' : 'Vas'} pasado de ${lista(sobran)}`);
+  return { ok: false, texto: partes.join(' y ') };
+}
+
 export function porcionar(items, meta, opts = {}) {
   if (!items || !items.length) return null;
   // Meta 0 (pasa con los carbos en déficit agresivo): evita dividir entre cero

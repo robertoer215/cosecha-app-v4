@@ -348,15 +348,33 @@ export function siguienteParte(s) {
   return { fase: 'fin' };
 }
 
-// Una serie como texto para resumen e historial: «8×60 + 3 + 2 RP»,
-// «10×60 + 8×47.5 D», «15 reps» (y «12×20 W» en los calentamientos de antes).
+// Una serie como texto para resumen e historial: «60 kg × 8 + 3 + 2 RP»,
+// «60 kg × 10 + 47.5 kg × 8 D», «15 reps» (y «20 kg × 12 W» en los
+// calentamientos de antes). Peso primero y con su unidad: «12×10» se leía
+// como «12 series de 10». El RIR anotado va al final: «80 kg × 8 (RIR 2)».
 // Sin insignia cuando ya la pinta otra cosa (la línea naranja de «Ejercicios»).
 export function textoSerie(s, unidad = 'kg', conInsignia = true) {
-  const base = s?.pesoKg > 0 ? `${s.reps}×${fmtPeso(s.pesoKg, unidad)}` : `${s?.reps ?? 0} reps`;
-  const partes = (s?.partes || []).map(p => s.tipo === 'drop' && p.pesoKg > 0 ? `${p.reps}×${fmtPeso(p.pesoKg, unidad)}` : `${p.reps}`);
+  const conPeso = (kg, reps) => `${fmtPeso(kg, unidad)} ${unidad} × ${reps}`;
+  const base = s?.pesoKg > 0 ? conPeso(s.pesoKg, s.reps) : `${s?.reps ?? 0} reps`;
+  const partes = (s?.partes || []).map(p => s.tipo === 'drop' && p.pesoKg > 0 ? conPeso(p.pesoKg, p.reps) : `${p.reps}`);
   const cuerpo = partes.length ? `${base} + ${partes.join(' + ')}` : base;
   const ins = conInsignia && tecnicaDe(s)?.insignia;
-  return ins ? `${cuerpo} ${ins}` : cuerpo;
+  return (ins ? `${cuerpo} ${ins}` : cuerpo) + (Number.isFinite(s?.rir) ? ` (RIR ${s.rir})` : '');
+}
+
+// Lo anotado en una serie pasa a la siguiente del mismo ejercicio si está en
+// blanco: en el gym lo normal es repetir carga, y teclear todo de nuevo en
+// cada serie es la fricción que hacía que se guardaran series en cero.
+export function heredarASiguiente(ej, j) {
+  const hecha = ej.series[j], sig = ej.series[j + 1];
+  if (!sig || sig.hecha) return;
+  // De un calentamiento a una serie de trabajo no se hereda: la carga es otra.
+  if (esCalentamiento(hecha) !== esCalentamiento(sig)) return;
+  // En una rutina con rango la serie nace con el mínimo (8 de «8–12»): ese
+  // valor de fábrica tampoco es «anotado», así que lo hecho lo reemplaza
+  // (hacías 12 y la siguiente volvía a decir 8).
+  if (hecha.reps > 0 && (!sig.reps || sig.reps === ej.rango?.min)) sig.reps = hecha.reps;
+  if (!sig.pesoKg) sig.pesoKg = hecha.pesoKg;
 }
 
 // La técnica de una serie en palabras, para la línea naranja de «Ejercicios»:
@@ -380,7 +398,7 @@ export function planDesdeSeries(series) {
 // Descanso entre series que se elige al empezar CUALQUIER rutina (pedido de
 // Roberto, 30-oct-2026). Se aplica a todos los ejercicios de la sesión y
 // luego se ajusta por ejercicio en "Ejercicios", como siempre.
-export const OPCIONES_DESCANSO = [60, 90, 120, 180];
+export const OPCIONES_DESCANSO = [60, 90, 120, 180, 240, 300];
 
 export function etiquetaDescanso(s) {
   if (!Number.isFinite(s) || s <= 0) return '—';
@@ -1501,7 +1519,7 @@ function pintarElegirDescanso(raiz) {
   const rango = rangoDescanso(dia);
   // "Lo que sugiere la rutina" solo aporta si no coincide con una opción fija.
   const sugerida = rango && (rango.min !== rango.max || !OPCIONES_DESCANSO.includes(rango.min));
-  const pistas = { 60: 'Ritmo ágil', 90: 'Equilibrado', 120: 'Más recuperación', 180: 'Cargas pesadas' };
+  const pistas = { 60: 'Ritmo ágil', 90: 'Equilibrado', 120: 'Más recuperación', 180: 'Cargas pesadas', 240: 'Fuerza pesada', 300: 'Fuerza máxima' };
   // Una sola opción destacada, para no decidir a ciegas: la de la última vez
   // que se hizo esta rutina o, si es la primera, la que trae la propia rutina.
   const previo = descansoAnterior(estado.entreno.sesiones, rutina.id);
@@ -3123,17 +3141,6 @@ function empezarSerie() {
   render();
 }
 
-// Lo anotado en una serie pasa a la siguiente del mismo ejercicio si está en
-// blanco: en el gym lo normal es repetir carga, y teclear todo de nuevo en
-// cada serie es la fricción que hacía que se guardaran series en cero.
-function heredarASiguiente(ej, j) {
-  const hecha = ej.series[j], sig = ej.series[j + 1];
-  if (!sig || sig.hecha) return;
-  // De un calentamiento a una serie de trabajo no se hereda: la carga es otra.
-  if (esCalentamiento(hecha) !== esCalentamiento(sig)) return;
-  if (!sig.reps) sig.reps = hecha.reps;
-  if (!sig.pesoKg) sig.pesoKg = hecha.pesoKg;
-}
 
 function leerFoco(serie) {
   const r = ctx.raiz.querySelector('.en-foco-in[data-campo="reps"]');

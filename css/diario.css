@@ -181,8 +181,8 @@
   padding:6px 6px 6px 16px;background:var(--text);color:var(--bg);border-radius:var(--r-md);
   opacity:0;transform:translateY(8px);transition:opacity .2s ease-out,transform .2s ease-out}
 .dia-toast-on{opacity:1;transform:translateY(0)}
-.dia-toast-txt{font-size:13px;letter-spacing:-.2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.dia-toast-btn{min-height:44px;padding:0 14px;flex-shrink:0;background:none;border:none;
+.dia-toast-txt{flex:1;min-width:0;font-size:13px;letter-spacing:-.2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dia-toast-btn{min-height:44px;min-width:44px;padding:0 10px;flex-shrink:0;background:none;border:none;
   color:var(--bg);font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:-.2px;
   text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:var(--r-pill)}
 
@@ -258,6 +258,16 @@
 .esc-cerrar{background:var(--bg);color:var(--text);min-width:160px}
 .esc-cerrar:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
 .esc-credito{margin:0;color:rgba(255,255,255,.75);font-size:11px}
+/* Sin cámara: se quita el marco (no hay nada que encuadrar) y se ofrece escribir el código. */
+.esc-sin-camara .esc-marco{display:none}
+.esc-manual{width:100%;max-width:420px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.esc-manual[hidden]{display:none}
+.esc-manual label{color:#fff}
+.esc-manual-fila{display:flex;gap:8px}
+.esc-manual input{flex:1;min-width:0;min-height:48px;padding:0 16px;border:1px solid var(--border-strong);border-radius:var(--r-pill);background:var(--bg);color:var(--text);font-size:16px}
+.esc-manual input:focus-visible,.esc-manual .btn:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+.esc-manual input[aria-invalid="true"]{border-color:var(--danger)}
+.esc-ayuda{margin:0;color:#fff;font-size:13px;line-height:1.4}
 
 /* ── Resultados por secciones: Alimentos · Platillos · Del menú COSECHA ──── */
 .dia-res-sec{margin-top:18px}
@@ -265,3 +275,19 @@
 .dia-res-t{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:12px;font-weight:400;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-ink)}
 .dia-ver-mas{display:block;min-height:44px;padding:0;background:none;border:0;color:var(--accent-deep);font-family:var(--sans);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .dia-ver-mas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ── Pasada early adopters (4-dic) ────────────────────────────────────────── */
+/* Aviso de porción irreal: mismo tono que «la etiqueta difiere», con más peso. */
+.dia-vivo-aviso{margin:6px 0 0;font-size:13px;font-weight:600}
+/* «Repetir lo de ayer» dentro de «Agregar a…»: fuera de la tarjeta de la comida necesita su borde. */
+.dia-repetir-suelto{margin-top:16px;border:1px solid var(--border);border-radius:var(--r-md)}
+/* Coincidencias parciales: el aviso pegado a la lista que explica. */
+.dia-parcial{padding-bottom:0}
+.dia-parcial .btn{margin-top:10px}
+/* Tu semana, día por día: etiqueta · barra contra la meta (scaleX, nunca width) · kcal. */
+.dia-sem-dia{display:grid;grid-template-columns:76px 1fr 88px;align-items:center;gap:10px;min-height:44px;padding:6px 20px;border-top:1px solid var(--border)}
+.dia-sem-dia:first-child{border-top:none}
+.dia-sem-lbl{display:flex;flex-direction:column;font-size:13px;letter-spacing:-.2px;color:var(--text)}
+.dia-sem-hoy{font-size:11px;color:var(--muted-ink)}
+.dia-sem-kcal{text-align:right;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dia-sem-sin{font-size:12px;color:var(--muted-ink)}

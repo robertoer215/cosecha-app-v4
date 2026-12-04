@@ -154,6 +154,10 @@ test('cantidadVecina: − / + saltan al múltiplo vecino del paso y no bajan del
   assert.equal(cantidadVecina(80, 10, false), 70);
   assert.equal(cantidadVecina(NaN, 10, true), 10);
   assert.equal(cantidadVecina(NaN, 0.5, false), 0.5);
+  // Por pieza se avanza de 1 en 1 y el − no baja de 1 (media pieza se escribe).
+  assert.equal(cantidadVecina(1, 1, true), 2);
+  assert.equal(cantidadVecina(1.5, 1, true), 2);
+  assert.equal(cantidadVecina(1, 1, false), 1);
 });
 
 // ---------- kcalDerivada ----------
@@ -251,6 +255,10 @@ test('estadoMacro: lo que falta, «en tu meta» (±4 g) y lo que sobra con «+»
   assert.equal(estadoMacro(2854, 2637, 'kcal'), '+217 kcal');
   assert.equal(estadoMacro(2600, 2637, 'kcal'), 'en tu meta');
   assert.equal(estadoMacro(0, 0, 'g'), 'en tu meta');
+  // En «Tu semana» (promedio) no «falta» nada: se dice debajo / sobre tu meta.
+  assert.equal(estadoMacro(1616, 1887, 'kcal', true), '271 kcal debajo de tu meta');
+  assert.equal(estadoMacro(169, 120, 'g', true), '49 g sobre tu meta');
+  assert.equal(estadoMacro(118, 120, 'g', true), 'en tu meta');
 });
 
 // ---------- orden intuitivo: lo común primero, platillos aparte ----------
@@ -383,4 +391,95 @@ test('la base real tiene proteína de suero y el huevo crudo trae su pieza', asy
   assert.ok(crudo.porciones.some(p => /pieza/i.test(p.nombre) && p.g === 50.3));
   assert.equal(new Set(base.map(a => a.id)).size, base.length, 'ids únicos');
   assert.equal(new Set(base.map(a => a.fuente + a.id_fuente)).size, base.length, 'id_fuente únicos');
+});
+
+// ── Pasada early adopters (4-dic-2026) ──────────────────────────────────────
+import { pasoDe, avisoPorcion, macrosDeKcal, resumenSemana, buscarParcial } from '../js/diario.js';
+
+test('pasoDe: 1 por pieza, 0.5 en el resto de medidas caseras, 10 en gramos', () => {
+  assert.equal(pasoDe({ nombre: '1 pieza grande', g: 50 }), 1);
+  assert.equal(pasoDe({ nombre: '1 tortilla', g: 26 }), 1);
+  assert.equal(pasoDe({ nombre: '1 taza', g: 240 }), 0.5);
+  assert.equal(pasoDe({ nombre: '1 cucharada', g: 14 }), 0.5);
+  assert.equal(pasoDe(null), 10);
+});
+
+test('avisoPorcion: avisa por encima de 1500 kcal o de 2000 g, y calla en lo normal', () => {
+  assert.equal(avisoPorcion(3213, 2760), '¿Seguro? Son 3\u00a0213 kcal en un solo alimento');
+  assert.equal(avisoPorcion(98568, 101700), '¿Seguro? Son 98\u00a0568 kcal en un solo alimento');
+  assert.equal(avisoPorcion(400, 2500), '¿Seguro? Son 2\u00a0500 g en un solo alimento');
+  assert.equal(avisoPorcion(1500, 2000), '');
+  assert.equal(avisoPorcion(709, 338), '');
+});
+
+test('macrosDeKcal: reparto 20/50/30 a 1 decimal y las kcal derivadas son las tecleadas', () => {
+  assert.deepEqual(macrosDeKcal(190), { prot: 9.5, carb: 23.8, gras: 6.3 });
+  assert.deepEqual(macrosDeKcal(400), { prot: 20, carb: 50, gras: 13.3 });
+  assert.deepEqual(macrosDeKcal(0), { prot: 0, carb: 0, gras: 0 });
+  assert.deepEqual(macrosDeKcal(NaN), { prot: 0, carb: 0, gras: 0 });
+  // La etiqueta de Paola decía 190 y la app pintaba 195: aquí siempre cuadra.
+  for (let k = 1; k <= 3000; k++) assert.equal(Math.round(kcalDerivada(macrosDeKcal(k))), k, `kcal ${k}`);
+});
+
+test('resumenSemana: hoy no entra al promedio si hay otro día con registro', () => {
+  const dia = prot => ({ desayuno: [entrada({ prot, carb: 0, gras: 0 })] });
+  const dias = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+  const r = resumenSemana({ '2026-12-02': dia(100), '2026-12-03': dia(200), '2026-12-04': dia(10) }, dias, '2026-12-04');
+  assert.equal(r.n, 2);
+  assert.equal(r.prom.prot, 150);
+  assert.equal(r.prom.kcal, 600);
+  assert.equal(r.hoyExcluido, true);
+  assert.equal(r.soloHoy, false);
+  // Una fila por día, con registro o sin él.
+  assert.deepEqual(r.filas.map(d => [d.fecha, d.kcal, d.conRegistro]),
+    [['2026-12-01', 0, false], ['2026-12-02', 400, true], ['2026-12-03', 800, true], ['2026-12-04', 40, true]]);
+});
+
+test('resumenSemana: si solo hay registro de hoy se promedia hoy (marcado); sin nada, n = 0', () => {
+  const dias = ['2026-12-03', '2026-12-04'];
+  const solo = resumenSemana({ '2026-12-04': { cena: [entrada({ prot: 10, carb: 10, gras: 10 })] } }, dias, '2026-12-04');
+  assert.equal(solo.n, 1);
+  assert.equal(solo.soloHoy, true);
+  assert.equal(solo.hoyExcluido, false);
+  assert.equal(solo.prom.kcal, 170);
+  const nada = resumenSemana({}, dias, '2026-12-04');
+  assert.equal(nada.n, 0);
+  assert.equal(nada.prom.kcal, 0);
+});
+
+const BASE_PARCIAL = [
+  { id: 'K1', nombre: 'Taco de res', grupo: 'Platillos y antojitos (FNDDS)', estado: 'listo para comer' },
+  { id: 'K2', nombre: 'Milanesa de res empanizada', grupo: 'Carnes y aves', estado: 'cocido' },
+  { id: 'K3', nombre: 'Cerdo en salsa verde', grupo: 'Platillos y antojitos (FNDDS)', estado: 'listo para comer' },
+];
+
+test('buscarParcial: quita palabras hasta encontrar algo («tacos al pastor» → «tacos»)', () => {
+  const idx = construirIndice(BASE_PARCIAL);
+  assert.deepEqual(buscar(idx, 'tacos al pastor'), []);
+  const r = buscarParcial(idx, 'Tacos al pastor');
+  assert.equal(r.consulta, 'tacos');
+  assert.deepEqual(r.grupos.platillos.map(a => a.id), ['K1']);
+  assert.equal(buscarParcial(idx, 'cemita de milanesa').consulta, 'milanesa');
+  // Conserva todas las palabras que pueda: dos de tres antes que una sola.
+  assert.equal(buscarParcial(idx, 'puerco en salsa verde').consulta, 'salsa verde');
+  assert.equal(buscarParcial(idx, 'xyz qwerty'), null);
+  assert.equal(buscarParcial(idx, ''), null);
+});
+
+test('orden: el grano o la legumbre «crudo» va después de sus versiones cocidas, salvo que se pida', () => {
+  const idx = construirIndice([
+    { id: 'F1', nombre: 'Frijol negro crudo', grupo: 'Leguminosas', estado: 'crudo' },
+    { id: 'F2', nombre: 'Frijol negro cocido sin sal', grupo: 'Leguminosas', estado: 'cocido' },
+    { id: 'F3', nombre: 'Frijoles refritos', grupo: 'Leguminosas', estado: 'cocido' },
+    { id: 'R1', nombre: 'Arroz blanco crudo', grupo: 'Cereales y tubérculos', estado: 'crudo' },
+    { id: 'R2', nombre: 'Arroz blanco cocido', grupo: 'Cereales y tubérculos', estado: 'cocido' },
+    { id: 'M1', nombre: 'Manzana cruda', grupo: 'Frutas', estado: 'crudo' },
+    { id: 'M2', nombre: 'Manzana al horno con azúcar', grupo: 'Frutas', estado: 'cocido' },
+  ]);
+  assert.deepEqual(buscar(idx, 'frijol negro').map(a => a.id), ['F2', 'F1']);
+  assert.equal(buscar(idx, 'frijol').at(-1).id, 'F1');
+  assert.deepEqual(buscar(idx, 'arroz').map(a => a.id), ['R2', 'R1']);
+  assert.equal(buscar(idx, 'arroz crudo')[0].id, 'R1');
+  // La fruta cruda es lo normal: no baja.
+  assert.equal(buscar(idx, 'manzana')[0].id, 'M1');
 });

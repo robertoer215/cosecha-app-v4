@@ -14,14 +14,15 @@ export const TIPS = [
   { id: 'diario-agregar', sel: '.dia-vacia-btn', t: 'Registra lo que comes', m: 'Toca aquí y busca tu alimento. Hay porciones caseras, como «1 pieza grande».' },
   { id: 'entrenar-rutinas', sel: '.en-nc', t: 'Rutinas listas', m: 'Elige tu nivel y abre una rutina para ver sus ejercicios y empezarla.' },
   { id: 'sesion-serie', sel: '[data-acc="empezar-serie"]', t: 'Tu serie', m: 'Tócalo al empezar y otra vez al terminar. El descanso corre solo.' },
-  { id: 'pestanas', sel: '.tabbar', t: 'Todo a un toque', m: 'Aquí cambias entre Hoy, Pedir, Diario y Entrenar.' },
+  // `no`: mientras eso esté a la vista el consejo espera (tapaba el formulario del perfil).
+  { id: 'pestanas', sel: '.tabbar', no: '#sc0.active', t: 'Todo a un toque', m: 'Aquí cambias entre Hoy, Pedir, Diario y Entrenar.' },
 ];
 
 // El primer consejo pendiente cuyo elemento se ve. `ver(sel)` devuelve el
 // elemento visible o null (inyectable para probarlo sin navegador).
 export function siguiente(vistos, ver) {
   for (const tip of TIPS) {
-    if (vistos.has(tip.id)) continue;
+    if (vistos.has(tip.id) || (tip.no && ver(tip.no))) continue;
     const el = ver(tip.sel);
     if (el) return { tip, el };
   }
@@ -69,7 +70,7 @@ function colocar() {
 
 function revisar() {
   if (actual) {
-    if (verEnPantalla(actual.tip.sel) === actual.el) { colocar(); return; }
+    if (verEnPantalla(actual.tip.sel) === actual.el && !(actual.tip.no && verEnPantalla(actual.tip.no))) { colocar(); return; }
     actual.el.classList.remove('guia-foco');   // su pantalla se fue: sin marcarlo visto
     actual = null;
     burbuja.hidden = true;

@@ -63,6 +63,8 @@ function textoError(err) {
 
 // Abre la cámara a pantalla completa. Al leer un código válido apaga la
 // cámara, cierra la capa y llama alLeer(codigo). Cancelar o Esc solo cierra.
+// Si la cámara falla (sin permiso, sin cámara, sin https) la capa no se queda
+// en un callejón: ofrece escribir el código, que sigue la misma ruta.
 export function abrirEscaner({ alLeer }) {
   const previo = document.activeElement;
   const capa = document.createElement('div');
@@ -74,6 +76,14 @@ export function abrirEscaner({ alLeer }) {
     <div class="esc-marco" aria-hidden="true"></div>
     <div class="esc-pie">
       <p class="esc-msg" role="status" aria-live="polite">Abriendo la cámara…</p>
+      <form class="esc-manual" hidden novalidate>
+        <label for="esc-codigo">Escribir el código</label>
+        <div class="esc-manual-fila">
+          <input type="text" id="esc-codigo" inputmode="numeric" pattern="[0-9]*" maxlength="14" autocomplete="off" placeholder="Los números bajo las barras">
+          <button type="submit" class="btn btn-main">Buscar</button>
+        </div>
+        <p class="esc-ayuda">En iPhone: Ajustes › Safari › Cámara › Permitir</p>
+      </form>
       <button type="button" class="btn esc-cerrar">Cancelar</button>
       <p class="esc-credito">Datos de productos: Open Food Facts (ODbL)</p>
     </div>`;
@@ -100,8 +110,29 @@ export function abrirEscaner({ alLeer }) {
   btnCerrar.addEventListener('click', cerrar);
   btnCerrar.focus();
 
+  const manual = capa.querySelector('.esc-manual');
+  const campo = capa.querySelector('#esc-codigo');
+  function sinCamara(texto) {
+    if (cerrado) return;
+    msg.textContent = texto;
+    capa.classList.add('esc-sin-camara');
+    manual.hidden = false;
+  }
+  manual.addEventListener('submit', e => {
+    e.preventDefault();
+    const codigo = normalizarCodigo(campo.value);
+    if (!codigo) {
+      campo.setAttribute('aria-invalid', 'true');
+      msg.textContent = 'Escribe solo los números del código (de 8 a 14 dígitos).';
+      campo.focus();
+      return;
+    }
+    cerrar();
+    alLeer(codigo);
+  });
+
   if (!navigator.mediaDevices?.getUserMedia) {
-    msg.textContent = 'Este navegador no deja usar la cámara. Abre Cosecha desde la app o con https.';
+    sinCamara('Este navegador no deja usar la cámara. Abre Cosecha desde la app o con https.');
     return;
   }
   // Primero el lector y DESPUÉS la cámara: si el lector fallara, la cámara
@@ -126,8 +157,6 @@ export function abrirEscaner({ alLeer }) {
       navigator.vibrate?.(40);
       cerrar();
       alLeer(codigo);
-    }).catch(err => { if (!cerrado) msg.textContent = textoError(err); });
-  }).catch(err => {
-    if (!cerrado) msg.textContent = textoError(err);
-  });
+    }).catch(err => sinCamara(textoError(err)));
+  }).catch(err => sinCamara(textoError(err)));
 }

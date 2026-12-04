@@ -134,7 +134,9 @@ function migrarEntrada(e) {
       kcalFuente: esNumero(e.macros.kcalFuente) ? e.macros.kcalFuente : prot * 4 + carb * 4 + gras * 9
     },
     origen: e.origen === 'plato' ? 'plato' : 'base',
-    ts: esNumero(e.ts) ? e.ts : 0
+    ts: esNumero(e.ts) ? e.ts : 0,
+    // Registrada con «Solo sé las calorías»: sus macros son un reparto, no un dato.
+    ...(e.estimado === true ? { estimado: true } : {})
   };
 }
 

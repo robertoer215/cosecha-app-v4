@@ -45,8 +45,9 @@ const COMIDA_ICO = {
   colaciones: '<path d="M12 8c-3-2.2-7-1-7 3.5C5 16 8 20 10.5 20c1 0 1-.5 1.5-.5s.5.5 1.5.5C16 20 19 16 19 11.5 19 7 15 5.8 12 8zM12 8c0-2 1-3.5 2.5-4"/>'
 };
 
-// El deshacer vive 5 s: suficiente para reaccionar, poco para estorbar.
-const TOAST_MS = 5000;
+// El deshacer vive 10 s (con 5 no daba tiempo a encontrarlo) y se cierra al
+// cambiar de día o de vista: así no aparece sobre otro día.
+const TOAST_MS = 10000;
 
 // ── FUNCIONES PURAS (testeadas con fixtures inline, sin DOM ni red) ──────────
 
@@ -124,6 +125,9 @@ const RAROS = ['codorniz', 'pato', 'ganso', 'polvo', 'deshidratad', 'liofiliz', 
   'great northern', 'cranberry', 'enharinad', 'tipo de grasa sin especificar', 'fortificad', 'concentrad',
   // En México "plátano" es el Tabasco: el macho sube solo si se escribe.
   'macho'];
+// Granos y legumbres se registran COCIDOS: «frijol negro crudo · 677 kcal la
+// taza» junto a los cocidos confundía. El crudo sube solo si se escribe.
+const GRANO = /frijol|arroz|lenteja|garbanzo|avena|haba|alubia|quinoa|pasta|espagueti|fideo|cebada|soya/;
 const raizPalabra = w => w.replace(/(es|s)$/, '');
 
 export function puntuar(item, palabras, q) {
@@ -150,6 +154,7 @@ export function puntuar(item, palabras, q) {
   if (/ con (?!piel|hueso|cascara)/.test(n) && !q.includes(' con ')) p -= 18;
   const est = item.alimento?.estado;
   if (est === 'cocido' || est === 'listo para comer') p += 6;
+  if ((est === 'crudo' || /\bcrud[oa]s?\b/.test(n)) && GRANO.test(n) && !q.includes('crud')) p -= 30;
   // A igual pieza, la versión «sin piel» es la que se registra (pechuga).
   if (n.includes('sin piel')) p += 4;
   // Lo entre paréntesis aclara, no alarga: «Leche entera (3.25% grasa)» es
@@ -200,6 +205,25 @@ export function buscarAgrupado(indice, consulta) {
   return out;
 }
 
+// Sin resultados con la consulta entera («tacos al pastor»), se van quitando
+// palabras hasta que algo aparezca («tacos»): primero las vacías (al, de…),
+// luego de una en una, prefiriendo conservar las primeras. Devuelve la
+// consulta que sí encontró algo y sus resultados, o null.
+const VACIAS = new Set(['a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'los', 'y']);
+export function buscarParcial(indice, consulta) {
+  // shortcut: solo las 5 primeras palabras (31 combinaciones); nadie busca más.
+  const palabras = normalizarTexto(consulta).split(' ').filter(w => w && !VACIAS.has(w)).slice(0, 5);
+  const bits = m => m.toString(2).replace(/0/g, '').length;
+  const mascaras = Array.from({ length: (1 << palabras.length) - 1 }, (_, i) => i + 1)
+    .sort((a, b) => bits(b) - bits(a) || a - b);
+  for (const m of mascaras) {
+    const q = palabras.filter((_, i) => m & (1 << i)).join(' ');
+    const grupos = buscarAgrupado(indice, q);
+    if (grupos.alimentos.length || grupos.platillos.length || grupos.cosecha.length) return { consulta: q, grupos };
+  }
+  return null;
+}
+
 // Macros de una cantidad concreta de un alimento de la base (valores por
 // 100 g). Sin porción, `cantidad` son gramos; con porción, `cantidad` es el
 // número de porciones (1.5 tazas) y los gramos se derivan de porcion.g.
@@ -222,6 +246,8 @@ export function macrosDeCantidad(alimento, cantidad, porcion = null) {
   };
 }
 
+const UNIDAD_NATURAL = /\b(pieza|unidad|rebanada|huevo|filete|tortilla|bolillo|telera|taco|tamal|chico|chica|mediano|mediana|grande|vaso|botella)\b/i;
+
 // El − / + de la cantidad salta al múltiplo vecino del paso (de 78 g baja a 70
 // y sube a 80) y nunca baja del primer paso: para menos que eso se escribe el
 // número. Un campo vacío cuenta como 0.
@@ -229,6 +255,32 @@ export function cantidadVecina(cantidad, paso, sube) {
   const c = Number.isFinite(cantidad) && cantidad > 0 ? cantidad : 0;
   const n = sube ? Math.floor(c / paso + 1e-9) * paso + paso : Math.ceil(c / paso - 1e-9) * paso - paso;
   return Math.max(paso, Math.round(n * 100) / 100);
+}
+
+// Paso del − / +: de 1 en 1 si la medida es una pieza (huevo, tortilla, taco),
+// media porción en el resto de medidas caseras, 10 g (o ml) en gramos.
+export function pasoDe(porcion) {
+  return porcion ? (UNIDAD_NATURAL.test(porcion.nombre || '') ? 1 : 0.5) : 10;
+}
+
+// Aviso (no bloqueo) de porción irreal: «11.5 tazas» o «101700 g» eran dedazos
+// que entraban al diario sin que nadie preguntara. '' si la porción es normal.
+const miles = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+export function avisoPorcion(kcal, gramos) {
+  if (kcal > 1500) return `¿Seguro? Son ${miles(kcal)} kcal en un solo alimento`;
+  if (gramos > 2000) return `¿Seguro? Son ${miles(gramos)} g en un solo alimento`;
+  return '';
+}
+
+// «Solo sé las calorías»: reparto estándar 20 % proteína, 50 % carbos, 30 %
+// grasa. La grasa se lleva el resto del redondeo para que las kcal mostradas
+// (4P+4C+9G) sean las que se teclearon y no una más o una menos.
+export function macrosDeKcal(kcal) {
+  const k = Number.isFinite(kcal) && kcal > 0 ? kcal : 0;
+  const r1 = x => Math.round(x * 10) / 10;
+  const prot = r1(k * 0.20 / 4);
+  const carb = r1(k * 0.50 / 4);
+  return { prot, carb, gras: Math.max(0, r1((k - 4 * prot - 4 * carb) / 9)) };
 }
 
 // LA regla de las kcal mostradas: 4P + 4C + 9G, la misma con la que la meta
@@ -285,12 +337,31 @@ export function metaDelDia(meta, perfil) {
 // Lo que falta o lo que sobra, dicho en palabras: «faltan 40 g», «en tu meta»
 // (el mismo ±4 g con el que Pedir pinta "En tu meta") o «+49 g». Pasarse no es
 // una alarma: va con «+», sin trama ni cambio de color (decisión de Roberto).
-export function estadoMacro(valor, meta, unidad) {
+// `promedio`: en «Tu semana» no falta nada por comer (son días ya pasados):
+// se dice «debajo de tu meta» / «sobre tu meta».
+export function estadoMacro(valor, meta, unidad, promedio = false) {
   const dif = Math.round(valor) - Math.round(meta);
   const umbral = unidad === 'g' ? UMBRAL_G : UMBRAL_G * 17; // ±4 g ↔ ±68 kcal (4·4+4·4+9·4)
-  if (dif > umbral) return `+${dif} ${unidad}`;
-  if (dif < -umbral) return `faltan ${-dif} ${unidad}`;
+  if (dif > umbral) return promedio ? `${dif} ${unidad} sobre tu meta` : `+${dif} ${unidad}`;
+  if (dif < -umbral) return promedio ? `${-dif} ${unidad} debajo de tu meta` : `faltan ${-dif} ${unidad}`;
   return 'en tu meta';
+}
+
+// «Tu semana»: kcal de cada uno de los 7 días y el promedio de los días CON
+// registro. HOY sigue en curso: no entra al promedio si hay otro día con
+// registro (medio día comido hundía el promedio y decía «faltan»).
+export function resumenSemana(diario, dias, hoy) {
+  const filas = dias.map(f => {
+    const s = sumarDia(diario?.[f]);
+    return { fecha: f, prot: s.prot, carb: s.carb, gras: s.gras, kcal: s.kcal, conRegistro: !!(s.prot || s.carb || s.gras) };
+  });
+  const con = filas.filter(d => d.conRegistro);
+  const sinHoy = con.filter(d => d.fecha !== hoy);
+  const usados = sinHoy.length ? sinHoy : con;
+  const prom = { prot: 0, carb: 0, gras: 0 };
+  for (const d of usados) for (const k of ['prot', 'carb', 'gras']) prom[k] += d[k] / usados.length;
+  prom.kcal = kcalDerivada(prom);
+  return { filas, prom, n: usados.length, hoyExcluido: sinHoy.length > 0 && con.length > sinHoy.length, soloHoy: con.length === 1 && !sinHoy.length };
 }
 
 // Suma días a una fecha ISO en hora LOCAL: el Date local absorbe el cambio de
@@ -325,6 +396,7 @@ let det = null;
 // Toast de deshacer: una sola acción viva a la vez; la nueva pisa a la vieja.
 let toastTimer = null;
 let deshacerFn = null;
+let cambiarFn = null;       // «Cambiar»: abre en edición lo recién agregado
 
 // "Tus datos"
 let datosAbierto = false;
@@ -338,6 +410,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => (
 ));
 // Cifras sin basura binaria: 1 decimal si lo hay, entero si no.
 const fmt1 = n => String(Math.round(n * 10) / 10);
+// «Prot 6.3 · Carb 0.6 · Grasa 5.3 g»: «P6.3 C0.6 G5.3» no lo entendía quien empieza.
+const txtMacros = (m, f = fmt1) => `Prot ${f(m.prot)} · Carb ${f(m.carb)} · Grasa ${f(m.gras)} g`;
 const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 const MAS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
@@ -361,6 +435,7 @@ function persistir() {
 }
 
 function irVista(v) {
+  ocultarToast();
   vista = v;
   render();
   window.scrollTo(0, 0);
@@ -417,7 +492,7 @@ async function codigoLeido(codigo) {
       `${previa.nombre} en ${COMIDA_LBL[comidaDestino].toLowerCase()}`);
     return;
   }
-  manual = { nombre: '', prot: '', carb: '', gras: '', codigo, sinBase: !codigos };
+  manual = manualVacio({ codigo, sinBase: !codigos });
   irVista('manual');
 }
 
@@ -476,7 +551,7 @@ function chipsSugeridos() {
 
 // ── Mutaciones del diario (todas pasan por el almacén y persisten) ───────────
 
-function agregarEntradas(f, comida, entradas, textoToast) {
+function agregarEntradas(f, comida, entradas, textoToast, conCambiar = false) {
   // Cada entrada lleva un ts único: el deshacer quita EXACTAMENTE lo que se
   // añadió aquí (por ts + id), no "las N últimas de la franja": mover otra
   // entrada a esa comida, o un plato llegado desde Pedir, la ponía al final
@@ -494,7 +569,12 @@ function agregarEntradas(f, comida, entradas, textoToast) {
     }
     persistir();
     if (vista === 'dia') render();
-  });
+  }, conCambiar ? () => {
+    // «Cambiar» abre en edición la entrada recién agregada (un chip repite la
+    // última cantidad sin preguntar: aquí se corrige sin buscarla en el día).
+    const i = (estado.diario[f]?.[comida] || []).findIndex(e => claves.has(e.ts + '|' + e.id));
+    if (i >= 0) abrirDetalleEdicion(f, comida, i);
+  } : null);
 }
 
 function agregarDesdeChip(id) {
@@ -502,7 +582,7 @@ function agregarDesdeChip(id) {
   if (!e) return;
   // Se repite tal cual (misma cantidad, mismos macros), con ts de ahora.
   agregarEntradas(fecha, comidaDestino, [{ ...e, ts: Date.now() }],
-    `${e.nombre} en ${COMIDA_LBL[comidaDestino].toLowerCase()}`);
+    `${e.nombre} en ${COMIDA_LBL[comidaDestino].toLowerCase()}`, true);
 }
 
 function repetirAyer(comida) {
@@ -517,7 +597,6 @@ function repetirAyer(comida) {
 
 // La porción por defecto es la unidad NATURAL del alimento si la tiene: con
 // porciones[0] el huevo arrancaba en "1 taza picada" (136 g ≈ 2,7 huevos).
-const UNIDAD_NATURAL = /\b(pieza|unidad|rebanada|huevo|filete|tortilla|bolillo|telera|taco|tamal|chico|chica|mediano|mediana|grande|vaso|botella)\b/i;
 // Las bebidas de la carta COSECHA solo declaran ml: su fila es por 100 ml y
 // así se rotula (1 ml cuenta como 1 unidad de cantidad; la proporción es exacta).
 function unidadDe(al) {
@@ -585,7 +664,14 @@ function abrirDetalleEdicion(f, comida, indice) {
     cantidad = porcion ? Math.round((e.gramos / porcion.g) * 100) / 100 : e.gramos;
     editable = true;
   }
-  // Con gramos en 0 no hay proporción que escalar: solo mover de comida o quitar.
+  // Con gramos en 0 no hay proporción que escalar: fue un registro a mano y
+  // se corrige como se capturó, con su nombre y sus macros (o sus kcal).
+  if (!editable) {
+    manual = manualVacio({
+      nombre: e.nombre, prot: String(e.macros.prot), carb: String(e.macros.carb), gras: String(e.macros.gras),
+      kcal: String(Math.round(kcalDerivada(e.macros))), modo: e.estimado ? 'kcal' : 'macros'
+    });
+  }
   det = {
     modo: 'editar', alimento, porcion, cantidad, editable,
     id: e.id, nombre: e.nombre, comida,
@@ -607,38 +693,82 @@ function confirmarDetalle() {
     return;
   }
   const ref = det.ref;
-  let gramos, porcion, macros;
+  let cambios;
   if (det.editable) {
-    ({ gramos, macros } = macrosDeCantidad(det.alimento, det.cantidad, det.porcion));
+    const { gramos, macros } = macrosDeCantidad(det.alimento, det.cantidad, det.porcion);
     if (gramos <= 0) { avisarCantidad(); return; }
-    porcion = det.porcion;
+    cambios = { gramos, porcion: det.porcion, macros };
   } else {
-    ({ gramos, porcion, macros } = det.entrada);
+    cambios = leerManual();
+    if (!cambios) return;
   }
   if (det.comida === ref.comida) {
-    estado = almacen.editarEnDiario(estado, ref.fecha, ref.comida, ref.indice, { gramos, porcion, macros });
-  } else {
-    // Cambió de franja: se quita de donde estaba y se agrega a la nueva, con
-    // su ts original (fue comida cuando fue comida; mover no es re-registrar).
-    const nueva = { ...det.entrada, gramos, porcion, macros };
-    estado = almacen.quitarDelDiario(estado, ref.fecha, ref.comida, ref.indice);
-    estado = almacen.agregarAlDiario(estado, ref.fecha, det.comida, nueva);
+    estado = almacen.editarEnDiario(estado, ref.fecha, ref.comida, ref.indice, cambios);
+    persistir();
+    irVista('dia');
+    return;
   }
+  // Cambió de franja: se quita de donde estaba y se agrega a la nueva, con
+  // su ts original (fue comida cuando fue comida; mover no es re-registrar).
+  const original = det.entrada;
+  const destino = det.comida;
+  const nueva = { ...original, ...cambios };
+  estado = almacen.quitarDelDiario(estado, ref.fecha, ref.comida, ref.indice);
+  estado = almacen.agregarAlDiario(estado, ref.fecha, destino, nueva);
   persistir();
   irVista('dia');
+  // Deshacer la devuelve a su comida tal como estaba (al final de la franja).
+  mostrarToast(`Movido a ${COMIDA_LBL[destino].toLowerCase()}`, () => {
+    const i = (estado.diario[ref.fecha]?.[destino] || []).findIndex(e => e.ts === nueva.ts && e.id === nueva.id);
+    if (i < 0) return;
+    estado = almacen.quitarDelDiario(estado, ref.fecha, destino, i);
+    estado = almacen.agregarAlDiario(estado, ref.fecha, ref.comida, original);
+    persistir();
+    if (vista === 'dia') render();
+  });
 }
 
-// Cantidad vacía o 0: no hay nada que guardar, pero el toque no puede morir en
-// silencio. Un solo mensaje (no uno por toque), ligado al campo.
 // ── Registro a mano: lo que no está en la base también se puede anotar ────────
-let manual = { nombre: '', prot: '', carb: '', gras: '' };
+// `modo`: 'macros' (P/C/G de la etiqueta) o 'kcal' («Solo sé las calorías»).
+const manualVacio = extra => ({ nombre: '', prot: '', carb: '', gras: '', kcal: '', modo: 'macros', ...extra });
+let manual = manualVacio();
 let verMasSeccion = null;   // sección de resultados desplegada entera
 
+const numManual = v => (Number.isFinite(parseFloat(v)) && parseFloat(v) >= 0 ? parseFloat(v) : 0);
+// La cifra viva bajo los campos: las kcal que saldrán (siempre 4P+4C+9G).
+function textoManualKcal() {
+  if (manual.modo === 'kcal') {
+    const m = macrosDeKcal(numManual(manual.kcal));
+    return `${Math.round(kcalDerivada(m))} kcal · ${txtMacros(m)} (estimado)`;
+  }
+  return `${Math.round(kcalDerivada({ prot: numManual(manual.prot), carb: numManual(manual.carb), gras: numManual(manual.gras) }))} kcal`;
+}
+
+// Nombre + macros (o solo kcal) + cifra viva + error: los mismos campos al
+// registrar a mano y al corregir después una entrada registrada así.
+function htmlCamposManual() {
+  const campo = (id, lbl, val, max = 500) => `<div class="fg"><label for="dia-m-${id}">${lbl}</label>
+      <input type="number" inputmode="decimal" min="0" max="${max}" id="dia-m-${id}" data-rol="manual-campo" data-campo="${id}" value="${esc(val)}"></div>`;
+  const kcal = manual.modo === 'kcal';
+  return `<div class="fg dia-campo"><label for="dia-m-nombre">Alimento</label>
+      <input type="text" id="dia-m-nombre" data-rol="manual-campo" data-campo="nombre" maxlength="60" value="${esc(manual.nombre)}"></div>
+    <div class="sub-toggle" role="group" aria-label="Qué datos tienes">
+      <button type="button" class="st-btn${kcal ? '' : ' st-active'}" data-accion="manual-modo" data-modo="macros" aria-pressed="${!kcal}">Tengo los macros</button>
+      <button type="button" class="st-btn${kcal ? ' st-active' : ''}" data-accion="manual-modo" data-modo="kcal" aria-pressed="${kcal}">Solo sé las calorías</button>
+    </div>
+    ${kcal
+      ? `<div class="dia-campo">${campo('kcal', 'Calorías — kcal', manual.kcal, 5000)}</div>
+         <p class="dia-vacio-s">Repartimos las calorías en 20 % proteína, 50 % carbohidratos y 30 % grasa. Queda marcado como estimado.</p>`
+      : `<div class="form-grid">
+          ${campo('prot', 'Proteína — g', manual.prot)}
+          ${campo('carb', 'Carbohidratos — g', manual.carb)}
+          ${campo('gras', 'Grasas — g', manual.gras)}
+        </div>`}
+    <p class="dia-manual-kcal" data-zona="manual-kcal" aria-live="polite">${textoManualKcal()}</p>
+    <p class="form-error" data-zona="manual-error" role="alert"></p>`;
+}
+
 function htmlManual() {
-  const n = v => (Number.isFinite(parseFloat(v)) && parseFloat(v) >= 0 ? parseFloat(v) : 0);
-  const kcal = Math.round(kcalDerivada({ prot: n(manual.prot), carb: n(manual.carb), gras: n(manual.gras) }));
-  const campo = (id, lbl, val) => `<div class="fg"><label for="dia-m-${id}">${lbl}</label>
-      <input type="number" inputmode="decimal" min="0" max="500" id="dia-m-${id}" data-rol="manual-campo" data-campo="${id}" value="${esc(val)}"></div>`;
   return `<div class="dia-sub-hd">
       <button type="button" class="dia-volver" data-accion="manual-volver">${CHEV}<span>Buscar</span></button>
     </div>
@@ -646,51 +776,58 @@ function htmlManual() {
     ${manual.codigo ? `<p class="dia-vacio-s dia-codigo-aviso">${manual.sinBase
       ? 'No se pudo cargar la base de códigos.'
       : `El código ${esc(manual.codigo)} no está en la base.`} Regístralo una vez con los datos de su etiqueta y la próxima vez que lo escanees se agrega solo.</p>` : ''}
-    <p class="dia-vacio-s">Escribe lo que comiste y sus macros (de la etiqueta o tu app de confianza). Las calorías se calculan solas.</p>
-    <div class="fg"><label for="dia-m-nombre">Alimento</label>
-      <input type="text" id="dia-m-nombre" data-rol="manual-campo" data-campo="nombre" maxlength="60" value="${esc(manual.nombre)}"></div>
-    <div class="form-grid">
-      ${campo('prot', 'Proteína — g', manual.prot)}
-      ${campo('carb', 'Carbohidratos — g', manual.carb)}
-      ${campo('gras', 'Grasas — g', manual.gras)}
-    </div>
-    <p class="dia-manual-kcal" data-zona="manual-kcal" aria-live="polite">${kcal} kcal</p>
-    <p class="form-error" data-zona="manual-error" role="alert"></p>
+    <p class="dia-vacio-s dia-campo">Escribe lo que comiste y sus macros (de la etiqueta o tu app de confianza). Si solo sabes las calorías, también sirve.</p>
+    ${htmlCamposManual()}
     <button type="button" class="btn btn-main dia-cta" data-accion="manual-confirmar">Agregar a ${COMIDA_LBL[comidaDestino].toLowerCase()}</button>`;
 }
 
-function confirmarManual() {
+// Valida los campos de htmlCamposManual(). Con error lo pinta EN el formulario
+// (campo, rango y foco) y devuelve null; si no, lo que va a la entrada.
+function leerManual() {
   const nombre = manual.nombre.trim();
   const n = v => parseFloat(v);
-  const vals = { prot: n(manual.prot), carb: n(manual.carb), gras: n(manual.gras) };
+  const soloKcal = manual.modo === 'kcal';
+  const vals = soloKcal ? { kcal: n(manual.kcal) } : { prot: n(manual.prot), carb: n(manual.carb), gras: n(manual.gras) };
+  const tope = soloKcal ? 5000 : 500;
   const err = raiz.querySelector('[data-zona="manual-error"]');
-  const malos = Object.entries(vals).filter(([, v]) => !(Number.isFinite(v) && v >= 0 && v <= 500));
+  const malos = Object.entries(vals).filter(([, v]) => !(Number.isFinite(v) && v >= 0 && v <= tope));
   raiz.querySelectorAll('[data-rol="manual-campo"]').forEach(i => i.removeAttribute('aria-invalid'));
-  const ETQ = { prot: 'Proteína', carb: 'Carbohidratos', gras: 'Grasas' };
+  const ETQ = { prot: 'Proteína', carb: 'Carbohidratos', gras: 'Grasas', kcal: 'Calorías' };
+  const primero = soloKcal ? 'kcal' : 'prot';
   let campoMalo = null, msg = '';
   if (!nombre) { campoMalo = 'nombre'; msg = 'Escribe qué comiste.'; }
-  else if (malos.length) { campoMalo = malos[0][0]; msg = `${malos.map(([k]) => ETQ[k]).join(', ')}: escribe un número de 0 a 500 g.`; }
-  else if (vals.prot + vals.carb + vals.gras <= 0) { campoMalo = 'prot'; msg = 'Al menos un macro tiene que ser mayor que 0.'; }
+  else if (malos.length) { campoMalo = malos[0][0]; msg = `${malos.map(([k]) => ETQ[k]).join(', ')}: escribe un número de 0 a ${tope}${soloKcal ? '' : ' g'}.`; }
+  else if (Object.values(vals).reduce((a, v) => a + v, 0) <= 0) { campoMalo = primero; msg = soloKcal ? 'Escribe cuántas calorías fueron.' : 'Al menos un macro tiene que ser mayor que 0.'; }
   if (campoMalo) {
     if (err) { err.textContent = msg; err.id = 'dia-m-error'; }
-    (campoMalo === 'nombre' ? [['nombre']] : (malos.length ? malos : [['prot']])).forEach(([k]) => {
+    (campoMalo === 'nombre' ? [['nombre']] : (malos.length ? malos : [[primero]])).forEach(([k]) => {
       const i = raiz.querySelector(`#dia-m-${k}`);
       if (i) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', 'dia-m-error'); }
     });
     raiz.querySelector(`#dia-m-${campoMalo}`)?.focus();
-    return;
+    return null;
   }
-  const entrada = {
-    // Con código escaneado, el id es el código: el siguiente escaneo lo encuentra.
-    id: manual.codigo ? 'COD-' + manual.codigo : 'MANUAL-' + normalizarTexto(nombre).replace(/\s+/g, '-'),
-    nombre, gramos: 0, porcion: null,
-    macros: { ...vals, kcalFuente: kcalDerivada(vals) },
-    origen: 'base', ts: Date.now()
+  const macros = soloKcal ? macrosDeKcal(vals.kcal) : vals;
+  return {
+    nombre, gramos: 0, porcion: null, estimado: soloKcal,
+    macros: { ...macros, kcalFuente: soloKcal ? vals.kcal : kcalDerivada(macros) }
   };
-  manual = { nombre: '', prot: '', carb: '', gras: '' };
-  agregarEntradas(fecha, comidaDestino, [entrada], `${nombre} en ${COMIDA_LBL[comidaDestino].toLowerCase()}`);
 }
 
+function confirmarManual() {
+  const m = leerManual();
+  if (!m) return;
+  const entrada = {
+    // Con código escaneado, el id es el código: el siguiente escaneo lo encuentra.
+    id: manual.codigo ? 'COD-' + manual.codigo : 'MANUAL-' + normalizarTexto(m.nombre).replace(/\s+/g, '-'),
+    ...m, origen: 'base', ts: Date.now()
+  };
+  manual = manualVacio();
+  agregarEntradas(fecha, comidaDestino, [entrada], `${m.nombre} en ${COMIDA_LBL[comidaDestino].toLowerCase()}`);
+}
+
+// Cantidad vacía o 0: no hay nada que guardar, pero el toque no puede morir en
+// silencio. Un solo mensaje (no uno por toque), ligado al campo.
 function avisarCantidad() {
   const campo = raiz.querySelector('#dia-cantidad');
   if (campo) { campo.setAttribute('aria-invalid', 'true'); campo.setAttribute('aria-describedby', 'dia-cant-error'); campo.focus(); }
@@ -719,13 +856,15 @@ function quitarDesdeDetalle() {
 
 // ── Toast de deshacer ────────────────────────────────────────────────────────
 
-function mostrarToast(texto, fn) {
+function mostrarToast(texto, fn, cambiar = null) {
   const zona = raiz.querySelector('[data-zona="toast"]');
   if (!zona) return;
   clearTimeout(toastTimer);
   deshacerFn = fn || null;
+  cambiarFn = cambiar;
   zona.innerHTML = `<div class="dia-toast" role="status">
     <span class="dia-toast-txt">${esc(texto)}</span>
+    ${cambiar ? '<button type="button" class="dia-toast-btn" data-accion="toast-cambiar">Cambiar</button>' : ''}
     ${fn ? '<button type="button" class="dia-toast-btn" data-accion="deshacer">Deshacer</button>' : ''}
   </div>`;
   // Doble rAF: la clase de entrada tiene que llegar un frame después de que
@@ -748,6 +887,7 @@ function ocultarToast() {
   clearTimeout(toastTimer);
   toastTimer = null;
   deshacerFn = null;
+  cambiarFn = null;
   const zona = raiz?.querySelector('[data-zona="toast"]');
   if (zona) zona.innerHTML = '';
 }
@@ -816,14 +956,24 @@ function etiquetaFecha(f) {
   return txt.charAt(0).toUpperCase() + txt.slice(1);
 }
 
+// «Agregar a cena · ayer jue 3»: registrando en otro día, el título lo dice.
+function sufijoDia() {
+  const hoy = almacen.hoyISO();
+  if (fecha === hoy) return '';
+  const [a, m, d] = fecha.split('-').map(Number);
+  const ayer = fecha === sumarDias(hoy, -1);
+  const txt = new Date(a, m - 1, d).toLocaleDateString('es-MX', ayer ? { weekday: 'short', day: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' });
+  return ` · ${ayer ? 'ayer ' : ''}${txt.replace(',', '')}`;
+}
+
 // Una barra de macro: rótulo, lo que llevas de tu meta y, a la derecha, lo que
 // falta o sobra. El riel y el relleno son los del tracker de Pedir (.bar-bg /
 // .bar-fill con transform:scaleX, nunca width) y los tres canales
 // --green/--blue/--amber; al pasarse la barra solo se queda llena.
-function htmlBarra(lbl, clase, valor, meta, unidad = 'g') {
+function htmlBarra(lbl, clase, valor, meta, unidad = 'g', promedio = false) {
   const frac = meta > 0 ? Math.min(1, valor / meta) : 0;
   return `<div class="dia-mac">
-    <div class="dia-mac-top"><span class="gt-bar-lbl">${lbl}</span><span class="dia-mac-ratio">${Math.round(valor)} / ${Math.round(meta)} ${unidad}</span><span class="dia-mac-est">${estadoMacro(valor, meta, unidad)}</span></div>
+    <div class="dia-mac-top"><span class="gt-bar-lbl">${lbl}</span><span class="dia-mac-ratio">${Math.round(valor)} / ${Math.round(meta)} ${unidad}</span><span class="dia-mac-est">${estadoMacro(valor, meta, unidad, promedio)}</span></div>
     <div class="bar-bg"><div class="bar-fill ${clase}" style="transform:scaleX(${frac})"></div></div>
   </div>`;
 }
@@ -869,11 +1019,12 @@ function htmlEntrada(e, comida, i) {
   const kcal = Math.round(kcalDerivada(e.macros));
   const cant = e.porcion
     ? `${fmt1(e.gramos / e.porcion.g)} × ${esc(e.porcion.nombre)}`
-    : e.gramos > 0 ? `${fmt1(e.gramos)} g` : 'registrado a mano';
+    : e.gramos > 0 ? `${fmt1(e.gramos)} g` : `registrado a mano${e.estimado ? ' (estimado)' : ''}`;
   return `<li><button type="button" class="dia-entrada" data-accion="editar-entrada" data-comida="${comida}" data-indice="${i}">
     <span class="dia-e-main">
       <span class="dia-e-nm">${esc(e.nombre)}</span>
-      <span class="dia-e-sub">${cant} · P${Math.round(e.macros.prot)} C${Math.round(e.macros.carb)} G${Math.round(e.macros.gras)}</span>
+      <span class="dia-e-sub">${cant}</span>
+      <span class="dia-e-sub">${txtMacros(e.macros, Math.round)}</span>
     </span>
     <span class="dia-e-kcal">${kcal} kcal</span>
   </button></li>`;
@@ -881,41 +1032,39 @@ function htmlEntrada(e, comida, i) {
 
 const REPETIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
 
+// «Repetir lo de ayer» dice QUÉ se va a repetir y cuánto suma, no solo
+// cuántos alimentos: se decide de un vistazo, sin ir a ver el día anterior.
+// '' si el día anterior no tuvo nada en esa comida.
+function htmlRepetir(c, suelto = false) {
+  const fAyer = sumarDias(fecha, -1);
+  const deAyer = estado.diario[fAyer]?.[c] || [];
+  if (!deAyer.length) return '';
+  return `<button type="button" class="dia-repetir${suelto ? ' dia-repetir-suelto' : ''}" data-accion="repetir-ayer" data-comida="${c}">
+      <span class="dia-repetir-ico">${REPETIR}</span>
+      <span class="dia-e-main">
+        <span class="dia-e-nm">${fecha === almacen.hoyISO() ? 'Repetir lo de ayer' : 'Repetir lo del día anterior'}</span>
+        <span class="dia-e-sub dia-repetir-que">${esc(deAyer.map(e => e.nombre).join(', '))}</span>
+      </span>
+      <span class="dia-e-kcal">${Math.round(sumarDia(estado.diario[fAyer]).comidas[c].kcal)} kcal</span>
+    </button>`;
+}
+
 function htmlComidas(sumas) {
   const dia = estado.diario[fecha] || {};
-  const fAyer = sumarDias(fecha, -1);
-  const ayer = estado.diario[fAyer] || {};
-  const sumasAyer = sumarDia(estado.diario[fAyer]);
-  const esHoy = fecha === almacen.hoyISO();
   return COMIDAS.map(c => {
     const lista = dia[c] || [];
     const sub = sumas.comidas[c];
-    const lbl = COMIDA_LBL[c].toLowerCase();
     // Sin entradas el subtotal se queda vacío: un "—" junto al botón de +
     // se leía como un botón de menos (visto en el humo con Chrome).
     const kcal = lista.length ? `${Math.round(sub.kcal)} kcal` : '';
-    // Una comida vacía ocupa UNA fila: su nombre y «Agregar» en el mismo sitio
-    // donde las demás llevan el +. Así el día en blanco cabe en una pantalla y
-    // cada comida tiene un solo botón para agregar, no dos.
-    const mas = lista.length
-      ? `<button type="button" class="dia-mas" data-accion="abrir-buscar" data-comida="${c}" aria-label="Agregar a ${lbl}">${MAS}</button>`
-      : `<button type="button" class="dia-mas dia-vacia-btn" data-accion="abrir-buscar" data-comida="${c}" aria-label="Agregar a ${lbl}">${MAS}<span>Agregar</span></button>`;
-    // «Repetir lo de ayer» dice QUÉ se va a repetir y cuánto suma, no solo
-    // cuántos alimentos: se decide de un vistazo, sin ir a ver el día anterior.
-    const deAyer = ayer[c] || [];
-    const repetir = !lista.length && deAyer.length
-      ? `<button type="button" class="dia-repetir" data-accion="repetir-ayer" data-comida="${c}">
-           <span class="dia-repetir-ico">${REPETIR}</span>
-           <span class="dia-e-main">
-             <span class="dia-e-nm">${esHoy ? 'Repetir lo de ayer' : 'Repetir lo del día anterior'}</span>
-             <span class="dia-e-sub dia-repetir-que">${esc(deAyer.map(e => e.nombre).join(', '))}</span>
-           </span>
-           <span class="dia-e-kcal">${Math.round(sumasAyer.comidas[c].kcal)} kcal</span>
-         </button>`
-      : '';
+    // «+ Agregar» SIEMPRE con su palabra: el «+» suelto de las comidas con
+    // alimentos no se reconocía como el mismo botón.
+    const mas = `<button type="button" class="dia-mas dia-vacia-btn" data-accion="abrir-buscar" data-comida="${c}" aria-label="Agregar a ${COMIDA_LBL[c].toLowerCase()}">${MAS}<span>Agregar</span></button>`;
+    // Una comida vacía ocupa UNA fila (o dos, con «Repetir lo de ayer»): el
+    // día en blanco cabe en una pantalla.
     const cuerpo = lista.length
       ? `<ul class="dia-lista">${lista.map((e, i) => htmlEntrada(e, c, i)).join('')}</ul>`
-      : repetir;
+      : htmlRepetir(c);
     return `<section class="dia-comida${cuerpo ? '' : ' dia-comida-sola'}" aria-label="${COMIDA_LBL[c]}">
       <header class="dia-comida-hd">
         <svg class="dia-comida-ico dia-ico-${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMIDA_ICO[c]}</svg>
@@ -942,7 +1091,7 @@ function htmlDatos() {
       <span class="dia-datos-chev" aria-hidden="true">${CHEV}</span>
     </summary>
     <div class="dia-datos-body">
-      <p>Llévate un respaldo en JSON o restaura uno.</p>
+      <p>Guarda una copia de tus datos o restaura una.</p>
       <p class="dia-fuentes">Datos nutricionales: USDA FoodData Central (dominio público, CC0 1.0) y carta COSECHA. Los desvíos de etiqueta van marcados, no corregidos.</p>
       <div class="dia-datos-botones">
         <button type="button" class="btn btn-ghost" data-accion="exportar">Exportar respaldo</button>
@@ -1028,6 +1177,15 @@ function anunciarResultados() {
 }
 
 function htmlResultados() {
+  // Solo dígitos (8–14) es un código de barras escrito a mano: misma ruta que
+  // el escáner. Con botón y no al teclear: a media escritura aún no es el código.
+  const cod = consulta.trim();
+  if (/^\d{8,14}$/.test(cod)) {
+    return `<div class="dia-estado">
+      <p class="dia-vacio-s">Eso parece un código de barras.</p>
+      <button type="button" class="btn btn-main" data-accion="codigo-escrito" data-codigo="${cod}">Buscar el código ${cod}</button>
+    </div>`;
+  }
   if (baseError) {
     return `<div class="dia-estado">
       <p class="dia-vacio-t">Base de alimentos no disponible</p>
@@ -1037,12 +1195,25 @@ function htmlResultados() {
   }
   if (base === null) return '<p class="dia-estado dia-vacio-s">Cargando la base de alimentos…</p>';
   if (normalizarTexto(consulta) === '') return '';
-  const g = buscarAgrupado(indice, consulta);
+  let g = buscarAgrupado(indice, consulta);
+  // `q`: lo que de verdad se buscó (la consulta, o lo que quedó de ella).
+  let q = consulta.trim();
+  let parcial = '';
   if (!g.alimentos.length && !g.platillos.length && !g.cosecha.length) {
-    return `<div class="dia-estado">
-      <p class="dia-vacio-s">Nada con «${esc(consulta)}». Prueba con otro nombre o regístralo tú.</p>
-      <button type="button" class="btn btn-ghost" data-accion="manual">Registrar «${esc(consulta)}» a mano</button>
+    const manualBtn = `<button type="button" class="btn btn-ghost" data-accion="manual">Registrar «${esc(q)}» a mano</button>`;
+    const par = buscarParcial(indice, consulta);
+    if (!par) {
+      return `<div class="dia-estado">
+        <p class="dia-vacio-s">Nada con «${esc(q)}». Prueba con otro nombre o regístralo tú.</p>
+        ${manualBtn}
+      </div>`;
+    }
+    parcial = `<div class="dia-estado dia-parcial">
+      <p class="dia-vacio-s">No encontramos «${esc(q)}». Quizá buscabas:</p>
+      ${manualBtn}
     </div>`;
+    g = par.grupos;
+    q = par.consulta;
   }
   // Cada fila enseña la kcal de la PORCIÓN con la que se va a registrar (1
   // pieza, 1 cucharada), como hacen MyFitnessPal o Yazio: «884 kcal» de aceite
@@ -1057,7 +1228,8 @@ function htmlResultados() {
     return `<li><button type="button" class="dia-entrada" data-accion="resultado" data-id="${esc(a.id)}">
       <span class="dia-e-main">
         <span class="dia-e-nm">${esc(a.nombre)}</span>
-        <span class="dia-e-sub">${medida} · P${fmt1(macros.prot)} C${fmt1(macros.carb)} G${fmt1(macros.gras)}</span>
+        <span class="dia-e-sub">${medida}</span>
+        <span class="dia-e-sub">${txtMacros(macros)}</span>
       </span>
       <span class="dia-e-kcal">${kcal} kcal</span>
     </button></li>`;
@@ -1076,36 +1248,37 @@ function htmlResultados() {
   // llevan (tacos, guisados) y el menú COSECHA quedan detrás de un enlace,
   // salvo que la búsqueda nombre un platillo ("taco", "mole") o que no haya
   // ningún alimento con ese nombre.
-  const verOtros = pidePlatillo(consulta) || !g.alimentos.length || verMasSeccion === 'otros';
+  const verOtros = pidePlatillo(q) || !g.alimentos.length || verMasSeccion === 'otros';
   const nOtros = g.platillos.length + g.cosecha.length;
+  const aMano = parcial ? '' : '<button type="button" class="dia-manual-link" data-accion="manual">¿No está? Regístralo a mano</button>';
   if (verOtros) {
     // Si se pidió un platillo, los platillos van PRIMERO; de los alimentos
     // solo los que llevan la palabra en el nombre (no coincidencias sueltas
     // por sinónimo, como "lengua" al buscar "taco").
-    if (pidePlatillo(consulta)) {
-      const qn = normalizarTexto(consulta).split(' ');
+    if (pidePlatillo(q)) {
+      const qn = normalizarTexto(q).split(' ');
       const conNombre = g.alimentos.filter(a => qn.every(w => incluyePalabra(normalizarTexto(a.nombre), w)));
-      return `${seccion('Platillos', g.platillos, 10, 'platillos')}
+      return `${parcial}${seccion('Platillos', g.platillos, 10, 'platillos')}
       ${seccion('Del menú COSECHA', g.cosecha, 4, 'cosecha')}
       ${seccion('Alimentos', conNombre, 6, 'alimentos')}
-      <button type="button" class="dia-manual-link" data-accion="manual">¿No está? Regístralo a mano</button>`;
+      ${aMano}`;
     }
-    return `${seccion('Alimentos', g.alimentos, 10, 'alimentos')}
+    return `${parcial}${seccion('Alimentos', g.alimentos, 10, 'alimentos')}
     ${seccion('Platillos', g.platillos, 6, 'platillos')}
     ${seccion('Del menú COSECHA', g.cosecha, 4, 'cosecha')}
-    <button type="button" class="dia-manual-link" data-accion="manual">¿No está? Regístralo a mano</button>`;
+    ${aMano}`;
   }
-  return `<ul class="dia-lista dia-resultados dia-solo">${(verMasSeccion === 'alimentos' ? g.alimentos : g.alimentos.slice(0, 12)).map(fila).join('')}</ul>
+  return `${parcial}<ul class="dia-lista dia-resultados dia-solo">${(verMasSeccion === 'alimentos' ? g.alimentos : g.alimentos.slice(0, 12)).map(fila).join('')}</ul>
     ${g.alimentos.length > 12 && verMasSeccion !== 'alimentos' ? `<button type="button" class="dia-ver-mas" data-accion="ver-mas" data-seccion="alimentos">Ver ${g.alimentos.length - 12} más</button>` : ''}
-    ${nOtros ? `<button type="button" class="dia-manual-link" data-accion="ver-mas" data-seccion="otros">Ver platillos con «${esc(consulta.trim())}» (${nOtros})</button>` : ''}
-    <button type="button" class="dia-manual-link" data-accion="manual">¿No está? Regístralo a mano</button>`;
+    ${nOtros ? `<button type="button" class="dia-manual-link" data-accion="ver-mas" data-seccion="otros">Ver platillos con «${esc(q)}» (${nOtros})</button>` : ''}
+    ${aMano}`;
 }
 
 function htmlBuscar() {
   return `<div class="dia-sub-hd">
       <button type="button" class="dia-volver" data-accion="volver-dia">${CHEV}<span>Diario</span></button>
     </div>
-    <h2 class="stitle dia-sub-titulo">Agregar a ${COMIDA_LBL[comidaDestino].toLowerCase()}</h2>
+    <h2 class="stitle dia-sub-titulo">Agregar a ${COMIDA_LBL[comidaDestino].toLowerCase()}${esc(sufijoDia())}</h2>
     <div class="dia-buscar-campo">
       <label class="dia-lbl" for="dia-buscar-input">Alimento</label>
       <div class="dia-buscar-caja">
@@ -1118,7 +1291,7 @@ function htmlBuscar() {
         <span>Escanear código de barras</span>
       </button>
     </div>
-    ${normalizarTexto(consulta) === '' ? htmlChips() : ''}
+    <div data-zona="sugeridos"${normalizarTexto(consulta) === '' ? '' : ' hidden'}>${htmlRepetir(comidaDestino, true)}${htmlChips()}</div>
     <div data-zona="resultados">${htmlResultados()}</div>
     <p class="dia-sr" role="status" aria-live="polite" data-zona="anuncio"></p>`;
 }
@@ -1126,28 +1299,22 @@ function htmlBuscar() {
 // ── Detalle ──────────────────────────────────────────────────────────────────
 
 function htmlVivo() {
-  if (!det.editable) {
-    const m = det.entrada.macros;
-    return `<div class="dia-vivo-kcal">${Math.round(kcalDerivada(m))} kcal</div>
-      <div class="dia-vivo-macros">P ${fmt1(m.prot)} g · C ${fmt1(m.carb)} g · G ${fmt1(m.gras)} g</div>`;
-  }
   const { gramos, macros } = macrosDeCantidad(det.alimento, det.cantidad, det.porcion);
   const kcal = Math.round(kcalDerivada(macros));
   const etiqueta = Math.round(macros.kcalFuente);
   // La etiqueta solo asoma cuando contradice de verdad a los macros (>15 %):
   // los ±9 kcal de redondeo conocidos de la base no son noticia.
   const difiere = kcal > 0 && Math.abs(etiqueta - kcal) / kcal > 0.15;
+  const aviso = avisoPorcion(kcal, gramos);
   return `<div class="dia-vivo-kcal">${kcal} kcal</div>
-    <div class="dia-vivo-macros">P ${fmt1(macros.prot)} g · C ${fmt1(macros.carb)} g · G ${fmt1(macros.gras)} g</div>
+    <div class="dia-vivo-macros">${txtMacros(macros)}</div>
     ${det.porcion ? `<div class="dia-vivo-g">${fmt1(gramos)} g en total</div>` : ''}
-    ${difiere ? `<div class="dia-vivo-etq">La etiqueta dice ${etiqueta} kcal: difiere de sus propios macros.</div>` : ''}`;
+    ${difiere ? `<div class="dia-vivo-etq">La etiqueta dice ${etiqueta} kcal: difiere de sus propios macros.</div>` : ''}
+    ${aviso ? `<p class="dia-vivo-etq dia-vivo-aviso" role="status">${aviso}</p>` : ''}`;
 }
 
 const MENOS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
-// Paso del − / +: media porción casera, o 10 g (o ml) cuando se mide en gramos.
-function pasoCantidad() {
-  return det.porcion ? 0.5 : 10;
-}
+const pasoCantidad = () => pasoDe(det.porcion);
 
 function htmlDetalle() {
   const porciones = det.editable && det.alimento && Array.isArray(det.alimento.porciones)
@@ -1179,14 +1346,14 @@ function htmlDetalle() {
         <button type="button" class="dia-paso" data-accion="cant-mas" aria-label="Aumentar cantidad">${MAS}</button>
         <span class="dia-cant-unidad">${unidad}</span>
       </div>
-    </div>` : '<p class="dia-vacio-s">Esta entrada no trae gramos: puedes moverla de comida o quitarla.</p>';
+    </div>` : htmlCamposManual();
   const cta = det.modo === 'nuevo' ? `Agregar a ${COMIDA_LBL[det.comida].toLowerCase()}` : 'Guardar cambios';
   return `<div class="dia-sub-hd">
       <button type="button" class="dia-volver" data-accion="detalle-volver">${CHEV}<span>${det.modo === 'nuevo' ? 'Buscar' : 'Diario'}</span></button>
     </div>
     <h2 class="stitle dia-sub-titulo">${esc(det.nombre)}</h2>
     ${campo}
-    <div class="dia-vivo" data-zona="detalle-macros" aria-live="polite">${htmlVivo()}</div>
+    ${det.editable ? `<div class="dia-vivo" data-zona="detalle-macros" aria-live="polite">${htmlVivo()}</div>` : ''}
     ${det.alimento?.fuente === 'Open Food Facts' ? '<p class="dia-vacio-s dia-off-nota">Datos de Open Food Facts, cargados por voluntarios: revisa que coincidan con la etiqueta.</p>' : ''}
     <div class="dia-campo">
       <div class="sec-lbl">Comida</div>
@@ -1204,48 +1371,54 @@ function htmlSemana() {
   const hoy = almacen.hoyISO();
   const dias = [];
   for (let i = 6; i >= 0; i--) dias.push(sumarDias(hoy, -i));
-  const acum = { prot: 0, carb: 0, gras: 0 };
-  let conRegistro = 0;
-  for (const f of dias) {
-    const s = sumarDia(estado.diario[f]);
-    if (s.prot || s.carb || s.gras) {
-      conRegistro++;
-      acum.prot += s.prot;
-      acum.carb += s.carb;
-      acum.gras += s.gras;
-    }
-  }
+  const { filas, prom, n, hoyExcluido, soloHoy } = resumenSemana(estado.diario, dias, hoy);
   const volver = `<div class="dia-sub-hd">
       <button type="button" class="dia-volver" data-accion="volver-dia">${CHEV}<span>Diario</span></button>
     </div>
     <h2 class="stitle dia-sub-titulo">Tu semana</h2>
     <div class="ssub">${etiquetaFecha(dias[0]).replace('Hoy · ', '').replace('Ayer · ', '')} — ${etiquetaFecha(hoy).replace('Hoy · ', '')}</div>`;
-  if (!conRegistro) {
+  if (!n) {
     return `${volver}<p class="dia-estado dia-vacio-s">Aún no registras nada en los últimos 7 días. Lo que agregues al diario aparecerá aquí como promedio.</p>`;
   }
   // Promedio sobre los días CON registro: los días en blanco no son ceros de
   // consumo, son días sin datos, y meterlos hundiría el promedio sin razón.
-  const prom = {
-    prot: acum.prot / conRegistro,
-    carb: acum.carb / conRegistro,
-    gras: acum.gras / conRegistro
-  };
-  prom.kcal = kcalDerivada(prom);
   const meta = getMeta ? getMeta() : null;
   const md = meta ? metaDelDia(meta, estado.perfil) : null;
-  const barras = md && !md.pendiente
+  const hayMeta = md && !md.pendiente;
+  const barras = hayMeta
     ? `<div class="dia-barras dia-sem-barras">
-        ${htmlBarra('Kcal', 'dia-bk', prom.kcal, md.kcal, 'kcal')}
-        ${htmlBarra('Proteína', 'bp', prom.prot, md.prot)}
-        ${htmlBarra('Carbos', 'bc', prom.carb, md.carb)}
-        ${htmlBarra('Grasas', 'bg2', prom.gras, md.gras)}
+        ${htmlBarra('Kcal', 'dia-bk', prom.kcal, md.kcal, 'kcal', true)}
+        ${htmlBarra('Proteína', 'bp', prom.prot, md.prot, 'g', true)}
+        ${htmlBarra('Carbos', 'bc', prom.carb, md.carb, 'g', true)}
+        ${htmlBarra('Grasas', 'bg2', prom.gras, md.gras, 'g', true)}
       </div>`
-    : `<p class="dia-vacio-s">Promedio: ${Math.round(prom.kcal)} kcal · P${Math.round(prom.prot)} C${Math.round(prom.carb)} G${Math.round(prom.gras)}. Define tu meta en Pedir para comparar.</p>`;
+    : `<p class="dia-vacio-s dia-restante">Promedio: ${Math.round(prom.kcal)} kcal · ${txtMacros(prom, Math.round)}. Define tu meta en Pedir para comparar.</p>`;
+  const nota = soloHoy
+    ? 'Solo hay registro de hoy, que sigue en curso.'
+    : `Promedio de ${n === 1 ? '1 día' : n + ' días'} con registro de los últimos 7.${hoyExcluido ? ' Hoy no cuenta: sigue en curso.' : ''}`;
+  // Una fila por día: su barra se llena contra la meta de kcal (sin meta,
+  // contra el día más alto de la semana, solo para comparar entre días).
+  const tope = hayMeta ? md.kcal : Math.max(...filas.map(d => d.kcal));
+  const porDia = filas.map(d => {
+    const [a, m, dd] = d.fecha.split('-').map(Number);
+    const lbl = new Date(a, m - 1, dd).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' }).replace(',', '');
+    const esHoy = d.fecha === hoy;
+    const cifra = d.conRegistro ? `${Math.round(d.kcal)} kcal` : 'sin registro';
+    return `<li class="dia-sem-dia">
+      <span class="dia-sem-lbl">${lbl}${esHoy ? '<span class="dia-sem-hoy">hoy, en curso</span>' : ''}</span>
+      <div class="bar-bg"><div class="bar-fill dia-bk" style="transform:scaleX(${tope > 0 ? Math.min(1, d.kcal / tope) : 0})"></div></div>
+      <span class="dia-sem-kcal${d.conRegistro ? '' : ' dia-sem-sin'}">${cifra}</span>
+    </li>`;
+  }).join('');
   return `${volver}
     <section class="gap-wrap dia-progreso" aria-label="Promedios de la semana">
       <div class="gap-hd dia-progreso-hd"><span>Promedio diario vs tu meta</span></div>
       ${barras}
-      <p class="dia-restante">Promedios de ${conRegistro === 1 ? '1 día' : conRegistro + ' días'} con registro de los últimos 7.</p>
+      <p class="dia-restante">${nota}</p>
+    </section>
+    <section class="gap-wrap" aria-label="Calorías de cada día">
+      <div class="gap-hd"><span>Día por día${hayMeta ? ` · meta ${Math.round(md.kcal)} kcal` : ''}</span></div>
+      <ul class="dia-lista dia-sem-dias">${porDia}</ul>
     </section>`;
 }
 
@@ -1286,14 +1459,16 @@ function alClick(ev) {
   const a = btn.dataset.accion;
   switch (a) {
     case 'fecha-prev':
+      ocultarToast();
       fecha = sumarDias(fecha, -1);
       render();
       break;
     case 'fecha-next':
       // Tope en hoy: el diario registra lo comido, no planifica el futuro.
-      if (fecha !== almacen.hoyISO()) { fecha = sumarDias(fecha, 1); render(); }
+      if (fecha !== almacen.hoyISO()) { ocultarToast(); fecha = sumarDias(fecha, 1); render(); }
       break;
     case 'fecha-hoy':
+      ocultarToast();
       fecha = almacen.hoyISO();
       render();
       break;
@@ -1316,6 +1491,12 @@ function alClick(ev) {
     case 'escanear':
       cargarCodigos();   // en paralelo con la cámara: listo cuando haya lectura
       import('./escaner.js').then(m => m.abrirEscaner({ alLeer: codigoLeido }));
+      break;
+    case 'codigo-escrito':
+      import('./escaner.js').then(m => {
+        const c = m.normalizarCodigo(btn.dataset.codigo);
+        if (c) codigoLeido(c);
+      });
       break;
     case 'reintentar-base':
       cargarBase();
@@ -1379,8 +1560,12 @@ function alClick(ev) {
       break;
     }
     case 'manual':
-      manual = { nombre: consulta.trim(), prot: '', carb: '', gras: '' };
+      manual = manualVacio({ nombre: consulta.trim() });
       irVista('manual');
+      break;
+    case 'manual-modo':
+      manual.modo = btn.dataset.modo === 'kcal' ? 'kcal' : 'macros';
+      render();
       break;
     case 'manual-volver':
       irVista('buscar');
@@ -1417,8 +1602,9 @@ function alClick(ev) {
       importOk = false;
       datosAbierto = !btn.closest('details').open;
       break;
-    case 'deshacer': {
-      const fn = deshacerFn;
+    case 'deshacer':
+    case 'toast-cambiar': {
+      const fn = a === 'deshacer' ? deshacerFn : cambiarFn;
       ocultarToast();
       if (fn) fn();
       break;
@@ -1440,15 +1626,13 @@ function alInput(ev) {
       if (zona) zona.innerHTML = htmlResultados();
       anunciarResultados();
     }, 160);
-    // Los chips viven fuera de esa zona: con texto se ocultan, sin texto vuelven.
-    const chips = raiz.querySelector('.dia-chips-zona');
-    if (chips && normalizarTexto(consulta) !== '') chips.hidden = true;
-    else if (chips) chips.hidden = false;
+    // Repetir y los chips viven fuera de esa zona: con texto se ocultan, sin texto vuelven.
+    const sug = raiz.querySelector('[data-zona="sugeridos"]');
+    if (sug) sug.hidden = normalizarTexto(consulta) !== '';
   } else if (rol === 'manual-campo') {
     manual[ev.target.dataset.campo] = ev.target.value;
     const z = raiz.querySelector('[data-zona="manual-kcal"]');
-    const n = v => (Number.isFinite(parseFloat(v)) && parseFloat(v) >= 0 ? parseFloat(v) : 0);
-    if (z) z.textContent = `${Math.round(kcalDerivada({ prot: n(manual.prot), carb: n(manual.carb), gras: n(manual.gras) }))} kcal`;
+    if (z) z.textContent = textoManualKcal();
   } else if (rol === 'detalle-cantidad') {
     const c = raiz.querySelector('#dia-cantidad');
     if (c && c.getAttribute('aria-invalid') === 'true') { c.removeAttribute('aria-invalid'); raiz.querySelector('#dia-cant-error')?.remove(); }
@@ -1457,6 +1641,16 @@ function alInput(ev) {
     const zona = raiz.querySelector('[data-zona="detalle-macros"]');
     if (zona) zona.innerHTML = htmlVivo();
   }
+}
+
+// Al tocar la cantidad se selecciona el número entero: lo tecleado lo
+// REEMPLAZA (antes «1» + «1.5» daba 11.5 tazas). El segundo select() va un
+// frame después porque Safari deshace la selección al soltar el dedo.
+function alFoco(ev) {
+  const t = ev.target;
+  if (t.dataset?.rol !== 'detalle-cantidad') return;
+  t.select();
+  requestAnimationFrame(() => { if (document.activeElement === t) t.select(); });
 }
 
 function alChange(ev) {
@@ -1481,18 +1675,20 @@ export function initDiario(opts) {
     raiz.addEventListener('click', alClick);
     raiz.addEventListener('input', alInput);
     raiz.addEventListener('change', alChange);
+    raiz.addEventListener('focusin', alFoco);
     // Con la app abierta en dos pestañas, lo registrado en una no se pierde
-    // por un persistir() de la otra con memoria vieja: se relee al instante.
-    window.addEventListener('storage', e => { if (e.key === almacen.CLAVE) refrescar(); });
+    // por un persistir() de la otra con memoria vieja: se relee al instante
+    // (sin sacar al usuario de la subpantalla en la que está).
+    window.addEventListener('storage', e => { if (e.key === almacen.CLAVE) releer(); });
     raizCableada = raiz;
   }
   render();
 }
 
-// El shell llama esto al volver a la pestaña: se relee el almacén entero
-// (Pedir pudo agregar un plato) y se repinta la vista en la que estaba el
-// usuario. Si editaba una entrada que ya no existe, se vuelve al día.
-export function refrescar() {
+// Relee el almacén entero (Pedir u otra pestaña del navegador pudieron
+// cambiarlo) y repinta la vista actual. Si se editaba una entrada que ya no
+// existe, se vuelve al día.
+function releer() {
   if (!raiz) return;
   estado = almacen.cargar();
   if (vista === 'detalle' && det && det.ref) {
@@ -1500,4 +1696,12 @@ export function refrescar() {
     if (!estado.diario[f]?.[c]?.[indice]) vista = 'dia';
   }
   render();
+}
+
+// El shell llama esto al volver a la pestaña (o al tocarla otra vez): abre
+// SIEMPRE el día. Recordar la subpantalla dejaba a la gente en un «Agregar a
+// cena» o en la edición de un alimento de ayer sin saber cómo llegó ahí.
+export function refrescar() {
+  vista = 'dia';
+  releer();
 }

@@ -322,3 +322,11 @@ test('preferencias: la unidad de peso vive aparte del perfil y se hereda del per
 test('importarJSON: una sesión sin id (respaldo manipulado) no cuela ni cuenta como dato', () => {
   assert.throws(() => importarJSON(JSON.stringify({ entreno: { sesiones: [{}] } })), /no trae datos/);
 });
+
+test('migrar: conserva `estimado` de una entrada registrada solo con calorías, y no lo inventa', () => {
+  const m = migrar({ diario: { '2026-12-04': { cena: [entrada('a', { estimado: true }), entrada('b'), entrada('c', { estimado: 'sí' })] } } });
+  const [a, b, c] = m.diario['2026-12-04'].cena;
+  assert.equal(a.estimado, true);
+  assert.equal('estimado' in b, false);
+  assert.equal('estimado' in c, false);
+});
