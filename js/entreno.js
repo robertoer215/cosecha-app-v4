@@ -149,6 +149,43 @@ export function siguientePendiente(ejercicios) {
   return null;
 }
 
+// La serie que toca AHORA (patrón WHOOP, 4-dic-2026): la que el usuario eligió
+// con «Hacer ahora» mientras siga pendiente; si no eligió o ya la hizo, la del
+// orden de la sesión. Elegir no cambia el orden: solo adelanta esa serie.
+export function serieQueToca(ejercicios, elegida) {
+  const s = elegida ? ejercicios?.[elegida.idx]?.series?.[elegida.serie] : null;
+  return s && !s.hecha ? { idx: elegida.idx, serie: elegida.serie } : siguientePendiente(ejercicios);
+}
+
+// Reordenar en vivo: sube (dir −1) o baja (+1) el tramo del ejercicio i (una
+// superserie se mueve entera; nunca se mete en otra). La sesión guarda la
+// superserie en `superGrupo`. Devuelve el orden nuevo como índices viejos
+// (`orden[nuevo] = viejo`) y el superGrupo de cada posición nueva; si no hay
+// a dónde moverse, `orden` es null.
+export function moverEnSesion(ejercicios, i, dir) {
+  const l = (ejercicios || []).map((e, k) => ({ grupo: e.superGrupo ?? null, k }));
+  const ts = tramos(l);
+  const t = ts.findIndex(([a, z]) => i >= a && i <= z);
+  if (t < 0 || t + dir < 0 || t + dir >= ts.length) return { orden: null, superGrupos: null };
+  const nuevo = moverTramo(l, t, t + dir);
+  return { orden: nuevo.map(e => e.k), superGrupos: nuevo.map(e => e.grupo) };
+}
+
+// Un ejercicio está completo cuando tiene series y todas están hechas.
+export function ejercicioCompleto(ej) {
+  return !!ej?.series?.length && ej.series.every(s => s.hecha);
+}
+
+// La última serie palomeada de la sesión (la de tsHecha más reciente): la que
+// «Deshacer la última serie» devuelve a pendiente. → { idx, serie } o null.
+export function ultimaSerieHecha(ejercicios) {
+  let mejor = null, ts = -Infinity;
+  (ejercicios || []).forEach((e, i) => (e.series || []).forEach((s, j) => {
+    if (s.hecha && (s.tsHecha ?? 0) >= ts) { ts = s.tsHecha ?? 0; mejor = { idx: i, serie: j }; }
+  }));
+  return mejor;
+}
+
 // La referencia de «la última vez» de cada serie de hoy: los calentamientos se
 // comparan con los calentamientos y las series de trabajo con las de trabajo,
 // cada uno por su orden. Si una lista se acaba, se repite su último valor.
@@ -748,6 +785,8 @@ let verSesionId = null;      // sesión del historial abierta en modo lectura
 let verProgresoId = null;    // ejercicio abierto en "progreso"
 let fichaId = null;          // ejercicio abierto en su ficha (Biblioteca o sesión)
 let vistaVivo = 'foco';      // 'foco' (Sesión en vivo) | 'ejercicios' (lista editable)
+let eligiendo = false;       // foco: la tarjeta Siguiente muestra las series pendientes para elegir otra
+let plegados = new WeakMap(); // ejercicio de la sesión → abierto/plegado a mano (si no, se pliega solo)
 let filtrosBib = filtrosVacios(); // casillas de la Biblioteca (combinables con la búsqueda)
 let panelFiltros = false;    // panel de casillas abierto
 let abiertosBib = new Map(); // maestro → abierto/cerrado a mano (si no, se abre solo con pocos resultados)
@@ -1026,6 +1065,7 @@ function leerFila(fila, serie) {
 
 function terminarSesion() {
   cerrarTecnicaPendiente();
+  eligiendo = false;
   sesion.finMs = Date.now();
   delete sesion.descanso;
   sesion.serieEnCurso = null;
@@ -1061,6 +1101,7 @@ function guardarSesionFinal() {
 
 function descartarSesion() {
   sesion = null;
+  eligiendo = false;
   descansoObj = null;
   liberarWakeLock();
   escribir(e => almacen.guardarSesionActiva(e, null));
@@ -3232,7 +3273,7 @@ function estadoFoco() {
   }
   const micro = microEnCurso();
   if (micro) return { tipo: 'micro', lbl: 'Micro-descanso', ref: { idx: micro.idx, serie: micro.serie }, micro };
-  const sig = siguientePendiente(sesion.ejercicios);
+  const sig = serieQueToca(sesion.ejercicios, sesion.elegida);
   // Sin series pendientes no hay "siguiente" que empezar: el foco pasa a
   // "Completa" con Terminar sesión, aunque corriera un descanso.
   if (!sig) return { tipo: 'fin', lbl: sesion.ejercicios.length ? 'Completa' : 'Sin ejercicios', ref: null };
@@ -3250,8 +3291,11 @@ function tiempoFoco(ef) {
 }
 
 function empezarSerie(enSilencio = false) {
-  const sig = siguientePendiente(sesion.ejercicios);
+  const sig = serieQueToca(sesion.ejercicios, sesion.elegida);
   if (!sig) return;
+  // La elegida ya arrancó: al cerrarla, «Siguiente» vuelve al orden de la sesión.
+  sesion.elegida = null;
+  eligiendo = false;
   // Empezar durante el descanso lo corta en silencio: es una decisión, no un aviso.
   if (descansoObj) {
     avisadoFin = true;
@@ -3274,6 +3318,55 @@ function empezarSerie(enSilencio = false) {
 function serieHecha() {
   empezarSerie(true);
   finDeSerie(false);
+}
+
+// «Hacer ahora» (patrón WHOOP): esa serie pasa a ser la siguiente. No toca el
+// descanso que corre: elegir otra máquina no es empezar a entrenar.
+function elegirSerie(idx, j) {
+  const s = sesion.ejercicios[idx]?.series?.[j];
+  if (!s || s.hecha) return;
+  sesion.elegida = { idx, serie: j };
+  eligiendo = false;
+  persistir();
+  render();
+  const ej = sesion.ejercicios[idx];
+  anunciar(`Siguiente: ${ej.nombre}, serie ${j + 1} de ${ej.series.length}.`);
+}
+
+// «Deshacer la última serie» desde el reloj: la serie vuelve a pendiente con
+// su peso y reps (desmarcar en Cosecha no borra datos), pasa a ser la
+// siguiente y el descanso que ella abrió se cancela.
+function deshacerUltima() {
+  const u = ultimaSerieHecha(sesion.ejercicios);
+  if (!u) return;
+  const ej = sesion.ejercicios[u.idx], s = ej.series[u.serie];
+  s.hecha = false;
+  s.tsHecha = null;
+  delete s.durS;
+  if (sesion.descanso && !sesion.descanso.micro) { delete sesion.descanso; cerrarBarraDescanso(); }
+  sesion.elegida = { idx: u.idx, serie: u.serie };
+  persistir();
+  render();
+  anunciar(`Deshecha: ${ej.nombre}, serie ${u.serie + 1}. Es la siguiente.`);
+}
+
+// Reordenar en vivo con ↑ / ↓: se mueve el tramo (superserie entera) y todo lo
+// que apunta a un ejercicio por su posición se reubica con él.
+function moverEjercicioVivo(idx, dir) {
+  const { orden, superGrupos } = moverEnSesion(sesion.ejercicios, idx, dir);
+  if (!orden) return;
+  const viejos = sesion.ejercicios;
+  const nuevoDe = [];
+  orden.forEach((k, n) => { nuevoDe[k] = n; });
+  sesion.ejercicios = orden.map((k, n) => { const e = viejos[k]; e.superGrupo = superGrupos[n]; return e; });
+  for (const ref of [sesion.serieEnCurso, sesion.parteEnCurso, sesion.descanso, sesion.elegida]) {
+    if (ref && Number.isInteger(ref.idx) && nuevoDe[ref.idx] != null) ref.idx = nuevoDe[ref.idx];
+  }
+  persistir();
+  render();
+  const ej = viejos[idx];
+  anunciar(`${ej.nombre}: ahora va ${dir < 0 ? 'antes' : 'después'}.`);
+  ctx.raiz.querySelector(`.en-ej[data-idx="${nuevoDe[idx]}"] [data-acc="mover"][data-d="${dir}"]`)?.focus({ preventScroll: true });
 }
 
 
@@ -3468,6 +3561,15 @@ function pintarVivo(raiz) {
     if (acc === 'f-aj') { ajustarDescanso(+b.dataset.d); return; }
     if (acc === 'f-saltar') { saltarDescanso(); return; }
     if (acc === 'serie-hecha') { serieHecha(); return; }
+    if (acc === 'elegir') { elegirSerie(+b.dataset.idx, +b.dataset.serie); return; }
+    if (acc === 'cambiar') { eligiendo = !eligiendo; render(); return; }
+    if (acc === 'deshacer-ultima') { deshacerUltima(); return; }
+    if (acc === 'mover') { moverEjercicioVivo(+b.dataset.idx, +b.dataset.d); return; }
+    if (acc === 'plegar') {
+      const ej = sesion.ejercicios[+b.dataset.idx];
+      if (ej) { plegados.set(ej, b.getAttribute('aria-expanded') !== 'true'); render(); }
+      return;
+    }
     if (acc === 'editar') { vistaVivo = 'ejercicios'; render(); return; }
     if (acc === 'check') {
       alPalomear(+b.dataset.idx, +b.dataset.serie, b.closest('.en-fila'));
@@ -3478,6 +3580,12 @@ function pintarVivo(raiz) {
       render();
     } else if (acc === 'menos-serie') {
       const idx = +b.dataset.idx, ej = sesion.ejercicios[idx];
+      // Quitar una serie YA HECHA borra trabajo registrado: pide un segundo
+      // toque en la lista; en el foco (botón de icono) no se permite.
+      if (ej.series.length > 1 && ej.series[ej.series.length - 1].hecha) {
+        if (b.classList.contains('en-d-aj')) { anunciar('La última serie ya está hecha: quítala desde Ejercicios.'); return; }
+        if (!armarDosToques(b, 'Está hecha · toca otra vez')) return;
+      }
       if (ej.series.length > 1) {
         ej.series.pop();
         const c = sesion.serieEnCurso;
@@ -3490,8 +3598,11 @@ function pintarVivo(raiz) {
         render();
       }
     } else if (acc === 'quitar-ej') {
-      if (!armarDosToques(b, 'Toca otra vez para quitarlo')) return;
+      const nHechas = (sesion.ejercicios[+b.dataset.idx]?.series || []).filter(s => s.hecha).length;
+      if (!armarDosToques(b, nHechas ? `Tiene ${nHechas} ${nHechas === 1 ? 'serie hecha' : 'series hechas'} · toca otra vez` : 'Toca otra vez para quitarlo')) return;
       const idx = +b.dataset.idx;
+      const el = sesion.elegida;
+      if (el) { if (el.idx === idx) sesion.elegida = null; else if (el.idx > idx) el.idx--; }
       sesion.ejercicios.splice(idx, 1);
       const c = sesion.serieEnCurso;
       if (c) { if (c.idx === idx) sesion.serieEnCurso = null; else if (c.idx > idx) c.idx--; }
@@ -3584,6 +3695,7 @@ function htmlFoco(unidad) {
           <span class="en-foco-rot">${rotulo}</span>
           <span class="en-foco-nombre">${esc(ej.nombre)}</span>
         </div>
+        ${rotulo === 'Siguiente' && pendientesTotales() > 1 ? `<button type="button" class="en-foco-cambiar" data-acc="cambiar" aria-expanded="false">Cambiar</button>` : ''}
         ${enFicha ? `<button type="button" class="en-foco-info" data-acc="ficha" data-id="${esc(ej.idEjercicio)}" aria-label="Ficha técnica de ${esc(ej.nombre)}">i</button>` : ''}
       </div>
       <div class="en-foco-stats">
@@ -3612,16 +3724,10 @@ function htmlFoco(unidad) {
       <p class="en-foco-error" role="alert"></p>
     </div>` : `<p class="en-vacio en-foco-fin">Hiciste todas las series. Termina la sesión para ver tu resumen, o agrega otro ejercicio.</p>`;
 
-  const boton = ef.tipo === 'activo'
-    ? `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="fin-serie">Fin de la serie</button>`
-    : ef.tipo === 'parte'
-      ? `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="fin-parte">Fin de la ${queParte}</button>`
-    : ef.tipo === 'micro'
-      ? `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="saltar-micro">Empezar la mini-serie ya</button>`
-    : ef.tipo === 'fin'
+  const boton = ef.tipo === 'fin'
       ? `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="terminar">Terminar sesión</button>
          <button type="button" class="en-btn en-btn-ghost en-add-ej" data-acc="agregar">+ Agregar ejercicio</button>`
-      : `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="empezar-serie">Empezar serie</button>`;
+      : botonPrincipal(ef, 'id="en-foco-btn" ');
   // Un toque para quien no cronometra: va en la MISMA fila que el botón
   // grande, así aparecer o irse (serie en curso) no mueve nada de abajo.
   const botones = ef.tipo === 'fin' ? boton : `<div class="en-foco-btns">${boton}
@@ -3654,10 +3760,44 @@ function htmlFoco(unidad) {
         <button type="button" class="en-d-aj" data-acc="f-saltar" aria-label="Saltar el descanso">Saltar</button>
       </div>
     </div>
-    ${tarjeta}
+    ${eligiendo && ej && rotulo === 'Siguiente' ? htmlElegir(unidad, ref) : tarjeta}
     ${botones}
+    <button type="button" class="en-foco-deshacer" data-acc="deshacer-ultima"${['listo', 'descanso'].includes(ef.tipo) && ultimaSerieHecha(sesion.ejercicios) ? '' : ' hidden'}>↺ Deshacer la última serie</button>
     <span class="en-sr en-sr-descanso" aria-live="polite"></span>
     ${ef.tipo !== 'fin' ? `<div class="en-vivo-acciones">${htmlDesliza('terminar')}</div>` : ''}
+  </div>`;
+}
+
+// El botón grande de la serie (Empezar / Fin / mini-serie). El mismo vive en
+// «Sesión en vivo» y, fijo abajo, en «Ejercicios» (patrón WHOOP): elegir una
+// serie en la lista y empezarla no obliga a cambiar de pestaña.
+function botonPrincipal(ef, attrs = '') {
+  const s = ef.ref ? sesion.ejercicios[ef.ref.idx]?.series?.[ef.ref.serie] : null;
+  const queParte = s?.tipo === 'drop' ? 'bajada' : 'mini-serie';
+  if (ef.tipo === 'activo') return `<button type="button" ${attrs}class="en-btn en-btn-main en-foco-btn" data-acc="fin-serie">Fin de la serie</button>`;
+  if (ef.tipo === 'parte') return `<button type="button" ${attrs}class="en-btn en-btn-main en-foco-btn" data-acc="fin-parte">Fin de la ${queParte}</button>`;
+  if (ef.tipo === 'micro') return `<button type="button" ${attrs}class="en-btn en-btn-main en-foco-btn" data-acc="saltar-micro">Empezar la mini-serie ya</button>`;
+  return `<button type="button" ${attrs}class="en-btn en-btn-main en-foco-btn" data-acc="empezar-serie">Empezar serie</button>`;
+}
+
+// «Cambiar»: las series pendientes, por ejercicio, para hacer otra ahora
+// (¿máquina ocupada?). Va en el sitio de la tarjeta Siguiente.
+function htmlElegir(unidad, sig) {
+  const grupos = sesion.ejercicios.map((ej, i) => {
+    const pend = ej.series.map((s, j) => ({ s, j })).filter(x => !x.s.hecha);
+    if (!pend.length) return '';
+    return `<li class="en-elegir-ej"><span class="en-elegir-nom">${esc(ej.nombre)}</span>
+      <div class="en-elegir-series">${pend.map(({ s, j }) => {
+        const esSig = sig && sig.idx === i && sig.serie === j;
+        const carga = s.pesoKg ? `${fmtPeso(s.pesoKg, unidad)} ${unidad} × ${s.reps || 0}` : s.reps ? `${s.reps} reps` : '';
+        return `<button type="button" class="en-elegir-serie${esSig ? ' en-elegir-on' : ''}" data-acc="elegir" data-idx="${i}" data-serie="${j}" aria-pressed="${esSig}"
+          aria-label="Hacer ahora la serie ${j + 1} de ${ej.series.length} de ${esc(ej.nombre)}${carga ? `, ${esc(carga)}` : ''}">Serie ${j + 1}${carga ? `<small>${esc(carga)}</small>` : ''}</button>`;
+      }).join('')}</div></li>`;
+  }).join('');
+  return `<div class="en-foco-card en-elegir" role="region" aria-labelledby="en-elegir-t">
+    <div class="en-elegir-hd"><p class="en-elegir-t" id="en-elegir-t">¿Cuál haces ahora?</p>
+      <button type="button" class="en-elegir-cerrar" data-acc="cambiar">Cancelar</button></div>
+    <ul class="en-elegir-lista">${grupos}</ul>
   </div>`;
 }
 
@@ -3732,21 +3872,49 @@ function pintarFoco() {
   arrancarOrbe();
 }
 
+function pendientesTotales() {
+  return sesion.ejercicios.reduce((a, e) => a + e.series.filter(s => !s.hecha).length, 0);
+}
+
 function htmlListaVivo(unidad) {
   const previos = new Map(sesion.ejercicios.map(e =>
     [e.idEjercicio, previasPorSerie(e.series.map(x => x.tipo ?? 'normal'), ultimaVez(estado.entreno.sesiones, e.idEjercicio))]));
-  const enCurso = serieEnCursoValida();
+  const enCurso = serieEnCursoValida() || parteEnCursoValida();
+  // La fila que «Empezar serie» arrancaría (elegida con «Hacer ahora» o la del orden).
+  const sig = enCurso ? null : serieQueToca(sesion.ejercicios, sesion.elegida);
+  const grupoActivo = enCurso ? sesion.ejercicios[enCurso.idx]?.superGrupo : null;
+
+  // Botones ↑ / ↓ de un tramo (ejercicio suelto o superserie entera).
+  const htmlMover = (idx, nombre) => {
+    const arriba = moverEnSesion(sesion.ejercicios, idx, -1).orden, abajo = moverEnSesion(sesion.ejercicios, idx, 1).orden;
+    if (!arriba && !abajo) return '';
+    return `<span class="en-mover" role="group" aria-label="Orden de ${esc(nombre)}">
+      <button type="button" class="en-mover-btn" data-acc="mover" data-idx="${idx}" data-d="-1" aria-label="Subir ${esc(nombre)}"${arriba ? '' : ' disabled'}>↑</button>
+      <button type="button" class="en-mover-btn" data-acc="mover" data-idx="${idx}" data-d="1" aria-label="Bajar ${esc(nombre)}"${abajo ? '' : ' disabled'}>↓</button>
+    </span>`;
+  };
 
   const htmlEjercicio = (ej, idx) => {
     const enFicha = porId.has(ej.idEjercicio);
+    const completo = ejercicioCompleto(ej);
+    const nHechas = ej.series.filter(s => s.hecha).length;
+    // Con una serie en curso, lo demás se pliega (patrón WHOOP): solo queda
+    // abierto lo que se está haciendo. Terminado, se pliega con su ✓. Tocar
+    // el chevron lo abre o cierra a mano.
+    const activoAqui = enCurso && (enCurso.idx === idx || (grupoActivo != null && ej.superGrupo === grupoActivo));
+    const abierto = plegados.has(ej) ? plegados.get(ej) : !(completo || (enCurso && !activoAqui));
+    const titulo = `${miniatura(ej.idEjercicio)}<span class="en-ej-nombre">${esc(ej.nombre)}${completo ? ` <span class="en-ej-ok" role="img" aria-label="completo">${SVG_CHECK}</span>` : ''}</span>`;
     return `
-    <section class="en-ej" data-idx="${idx}">
+    <section class="en-ej${completo ? ' en-ej-completo' : ''}${abierto ? '' : ' en-ej-plegado'}" data-idx="${idx}">
       <div class="en-ej-hd">
         ${enFicha
-          ? `<button type="button" class="en-ej-tit" data-acc="ficha" data-id="${esc(ej.idEjercicio)}" aria-label="Ver cómo se hace ${esc(ej.nombre)}">${miniatura(ej.idEjercicio)}<span class="en-ej-nombre">${esc(ej.nombre)}</span></button>`
-          : `<div class="en-ej-tit">${miniatura(ej.idEjercicio)}<span class="en-ej-nombre">${esc(ej.nombre)}</span></div>`}
+          ? `<button type="button" class="en-ej-tit" data-acc="ficha" data-id="${esc(ej.idEjercicio)}" aria-label="Ver cómo se hace ${esc(ej.nombre)}">${titulo}</button>`
+          : `<div class="en-ej-tit">${titulo}</div>`}
+        ${ej.superGrupo == null ? htmlMover(idx, ej.nombre) : ''}
+        <button type="button" class="en-plegar" data-acc="plegar" data-idx="${idx}" aria-expanded="${abierto}"
+          aria-label="${abierto ? 'Plegar' : 'Abrir'} ${esc(ej.nombre)}, ${nHechas} de ${ej.series.length} series hechas"><span class="en-plegar-n">${nHechas}/${ej.series.length}</span>${SVG_CHEV}</button>
       </div>
-      <div class="en-tabla" role="group" aria-label="Series de ${esc(ej.nombre)}">
+      ${abierto ? `<div class="en-tabla" role="group" aria-label="Series de ${esc(ej.nombre)}">
         <div class="en-fila en-fila-hd" aria-hidden="true">
           <span>#</span><span>Previa</span><span>${unidad}</span><span>Reps</span><span>RIR</span><span></span>
         </div>
@@ -3754,10 +3922,17 @@ function htmlListaVivo(unidad) {
           const prev = previos.get(ej.idEjercicio)?.[j];
           const activa = enCurso && enCurso.idx === idx && enCurso.serie === j;
           const T = tecnicaDe(s);
+          const esSig = sig && sig.idx === idx && sig.serie === j;
+          const prevTxt = prev ? esc(textoSerie(prev, unidad, false)) : '—';
+          // Pendiente: el número y la previa son UN botón «Hacer ahora» (patrón
+          // WHOOP: cualquier serie de cualquier ejercicio puede ser la siguiente).
+          const cabeza = s.hecha || activa
+            ? `<span class="en-num">${j + 1}</span><span class="en-prev">${prevTxt}</span>`
+            : `<button type="button" class="en-elegir-fila" data-acc="elegir" data-idx="${idx}" data-serie="${j}" aria-pressed="${!!esSig}"
+                aria-label="${esSig ? 'Siguiente' : 'Hacer ahora'}: serie ${j + 1} de ${esc(ej.nombre)}${prev ? `; la vez pasada ${prevTxt}` : ''}"><span class="en-num">${esSig ? '▶' : j + 1}</span><span class="en-prev">${prevTxt}</span></button>`;
           return `
-          <div class="en-fila${s.hecha ? ' en-hecha' : ''}${activa ? ' en-activa' : ''}${T?.insignia ? ' en-fila-con-tec' : ''}" data-serie="${j}">
-            <span class="en-num">${j + 1}</span>
-            <span class="en-prev">${prev ? esc(textoSerie(prev, unidad, false)) : '—'}</span>
+          <div class="en-fila${s.hecha ? ' en-hecha' : ''}${activa ? ' en-activa' : ''}${esSig ? ' en-sig' : ''}${T?.insignia ? ' en-fila-con-tec' : ''}" data-serie="${j}">
+            ${cabeza}
             <input class="en-in en-in-peso" inputmode="decimal" value="${s.pesoKg ? fmtPeso(s.pesoKg, unidad) : ''}"
               aria-label="Peso de la serie ${j + 1} en ${unidad}">
             <input class="en-in en-in-reps" inputmode="numeric" value="${s.reps || ''}"
@@ -3776,7 +3951,7 @@ function htmlListaVivo(unidad) {
           <button type="button" class="en-peligro en-quitar-ej" data-acc="quitar-ej" data-idx="${idx}">Quitar ejercicio</button>
         </div>
         ${ej.rango ? `<p class="en-ej-rango">Objetivo: ${ej.rango.min === ej.rango.max ? ej.rango.max : `${ej.rango.min}–${ej.rango.max}`} reps</p>` : ''}
-      </div>
+      </div>` : ''}
     </section>`;
   };
 
@@ -3791,7 +3966,7 @@ function htmlListaVivo(unidad) {
     while (fin + 1 < sesion.ejercicios.length && sesion.ejercicios[fin + 1].superGrupo === g) fin++;
     const dentro = [];
     for (let k = i; k <= fin; k++) dentro.push(htmlEjercicio(sesion.ejercicios[k], k));
-    trozos.push(`<div class="en-super"><div class="en-super-tag">Superserie</div><p class="en-ayuda-txt">Ejercicios seguidos, sin descanso entre ellos: descansas al terminar la ronda.</p>${dentro.join('')}</div>`);
+    trozos.push(`<div class="en-super"><div class="en-super-hd"><div class="en-super-tag">Superserie</div>${htmlMover(i, 'la superserie')}</div><p class="en-ayuda-txt">Ejercicios seguidos, sin descanso entre ellos: descansas al terminar la ronda.</p>${dentro.join('')}</div>`);
     i = fin;
   }
   return `
@@ -3799,11 +3974,25 @@ function htmlListaVivo(unidad) {
       <summary>¿Qué significan Previa y RIR?</summary>
       <p><b>Previa:</b> lo que hiciste en esa serie la vez pasada. <b>RIR:</b> repeticiones que te quedaban al terminar (0 = no podías ni una más). Anotarlo es opcional.</p>
     </details>` : ''}
+    ${trozos.length ? '<p class="en-ayuda-orden">Toca el número de una serie para hacerla ahora. Usa ↑ ↓ para cambiar el orden.</p>' : ''}
     ${trozos.join('') || '<p class="en-vacio">Agrega tu primer ejercicio para empezar.</p>'}
     <button type="button" class="en-btn en-btn-ghost en-add-ej" data-acc="agregar">+ Agregar ejercicio</button>
     <div class="en-vivo-acciones">
       ${htmlDesliza('terminar')}
-    </div>`;
+    </div>
+    ${htmlPieLista()}`;
+}
+
+// Pie fijo de «Ejercicios»: qué sigue y el mismo botón grande del foco.
+function htmlPieLista() {
+  const ef = estadoFoco();
+  if (ef.tipo === 'fin' || !ef.ref) return '';
+  const ej = sesion.ejercicios[ef.ref.idx];
+  const rot = ['activo', 'parte', 'micro'].includes(ef.tipo) ? 'Ahora' : 'Siguiente';
+  return `<div class="en-vivo-pie">
+    <p class="en-vivo-pie-txt"><span>${rot}</span> ${esc(ej.nombre)} · ${ef.ref.serie + 1}/${ej.series.length}</p>
+    ${botonPrincipal(ef)}
+  </div>`;
 }
 
 // Confirmación destructiva sin confirm(): el mismo botón pide el segundo

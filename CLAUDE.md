@@ -84,6 +84,26 @@ Detalle y decisiones de Roberto en `docs/arquitectura-rutinas-avanzadas.md`.
   escaneo lo encuentra en el diario (`ultimaEntradaPorId`) y lo agrega directo.
 - iOS: `NSCameraUsageDescription` en `ios/App/App/Info.plist`.
 
+## Entrenar en vivo estilo WHOOP (4-dic-2026)
+Top 5 de `../documentos/whoop-vs-cosecha-entrenar-2026-12-04.md`, aprobado por Roberto:
+- **Hacer cualquier serie ahora:** `sesion.elegida` ({idx, serie}) + `serieQueToca()` (la
+  elegida si sigue pendiente; si no, `siguientePendiente`). En «Ejercicios» el número+previa
+  de cada fila pendiente es un botón; en el foco, el chip «Cambiar» abre «¿Cuál haces ahora?».
+  Elegir NO reinicia el descanso; empezar la serie limpia `elegida`.
+- **Botón grande también en «Ejercicios»:** `botonPrincipal(ef)` (mismo del foco) en el pie fijo
+  `.en-vivo-pie` con «Siguiente/Ahora · ejercicio · n/N»; sube sobre la barra de descanso.
+- **Reordenar en vivo con ↑ ↓:** `moverEnSesion()` mueve tramos (una superserie va entera,
+  nunca se mete un suelto en otra) y `moverEjercicioVivo()` reubica serieEnCurso, parteEnCurso,
+  descanso y elegida (apuntan por índice). Arrastrar en vivo queda pendiente.
+- **Plegar:** con una serie en curso se pliega todo menos su ejercicio (o su superserie); un
+  ejercicio completo (`ejercicioCompleto`) se pliega con ✓ y se queda en su sitio. El chevron
+  lo abre/cierra a mano (`plegados`, WeakMap por ejercicio, no se guarda).
+- **Proteger lo hecho:** «Deshacer la última serie» en el foco (descanso/listo; `ultimaSerieHecha`,
+  sin modal: desmarcar no borra datos, cancela el descanso y la deja como siguiente). «− Serie»
+  sobre una serie hecha pide 2 toques en la lista y no se permite desde el foco; «Quitar
+  ejercicio» dice cuántas series hechas se pierden.
+- No se hizo: impedir palomear con 0 reps (choca con «peso y reps opcionales», 31-oct-2026).
+
 ## Mejoras de los early adopters (4-dic-2026)
 Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 - **Pedir tiene dos modos** (`modoPlato` en app.js, recordado en `preferencias.modoPlato`):

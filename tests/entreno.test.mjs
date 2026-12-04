@@ -14,7 +14,8 @@ import { epley1RM, volumenSesion, seriesPorGrupo, ultimaVez,
          TECNICAS, limpiarTecnica, normalizarPlan, planEsNormal, repsDeSerie, volumenDeSerie, pesoBajada,
          siguienteParte, textoSerie, planDesdeSeries, sinCalentamientos, resumenTecnica, tecnicaDe, previasPorSerie,
          rutinasPorNivel, NIVELES, heredarASiguiente, usaCarga, seriesHechas,
-         textoEjerciciosPorDia, textoPlanEjercicio } from '../js/entreno.js';
+         textoEjerciciosPorDia, textoPlanEjercicio,
+         serieQueToca, moverEnSesion, ejercicioCompleto, ultimaSerieHecha } from '../js/entreno.js';
 import { migrar, importarJSON } from '../js/almacen.js';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -814,4 +815,44 @@ test('rutinasPorNivel: tres niveles en orden fijo, sin cuadros vacíos y sin per
   assert.deepEqual(g.otras.map(x => x.id), ['d', 'e']);                          // sin nivel conocido: aparte
   assert.deepEqual(rutinasPorNivel(undefined), { niveles: [], otras: [] });
   assert.deepEqual(NIVELES, ['principiante', 'intermedio', 'avanzado']);
+});
+
+// ── Modo en vivo estilo WHOOP (4-dic-2026) ───────────────────────────────────
+
+const ejV = (nombre, hechas, total, superGrupo = null) => ({ idEjercicio: nombre, nombre, superGrupo,
+  series: Array.from({ length: total }, (_, j) => serie(8, 50, j < hechas)) });
+
+test('serieQueToca: la elegida manda mientras siga pendiente; si no, el orden de la sesión', () => {
+  const ejs = [ejV('a', 0, 3), ejV('b', 0, 3)];
+  assert.deepEqual(serieQueToca(ejs, null), { idx: 0, serie: 0 });
+  assert.deepEqual(serieQueToca(ejs, { idx: 1, serie: 2 }), { idx: 1, serie: 2 });
+  ejs[1].series[2].hecha = true;
+  assert.deepEqual(serieQueToca(ejs, { idx: 1, serie: 2 }), { idx: 0, serie: 0 }, 'ya hecha: vuelve al orden');
+  assert.deepEqual(serieQueToca(ejs, { idx: 9, serie: 0 }), { idx: 0, serie: 0 }, 'elegida que ya no existe');
+  assert.equal(serieQueToca([ejV('a', 2, 2)], null), null);
+});
+
+test('moverEnSesion: mueve tramos enteros y nunca mete un suelto en una superserie', () => {
+  const ejs = [ejV('a', 0, 3), ejV('b', 0, 3, 1), ejV('c', 0, 3, 1), ejV('d', 0, 3)];
+  // Bajar «a» salta la superserie entera.
+  let r = moverEnSesion(ejs, 0, 1);
+  assert.deepEqual(r.orden, [1, 2, 0, 3]);
+  assert.deepEqual(r.superGrupos.map(g => g != null), [true, true, false, false]);
+  assert.equal(r.superGrupos[0], r.superGrupos[1]);
+  // Subir «c» (dentro de la superserie) mueve la superserie completa.
+  r = moverEnSesion(ejs, 2, -1);
+  assert.deepEqual(r.orden, [1, 2, 0, 3]);
+  // En el borde no hay a dónde ir.
+  assert.equal(moverEnSesion(ejs, 0, -1).orden, null);
+  assert.equal(moverEnSesion(ejs, 3, 1).orden, null);
+});
+
+test('ejercicioCompleto y ultimaSerieHecha', () => {
+  assert.equal(ejercicioCompleto(ejV('a', 3, 3)), true);
+  assert.equal(ejercicioCompleto(ejV('a', 2, 3)), false);
+  assert.equal(ejercicioCompleto({ series: [] }), false);
+  const ejs = [ejV('a', 2, 3), ejV('b', 1, 3)];
+  ejs[0].series[0].tsHecha = 10; ejs[0].series[1].tsHecha = 30; ejs[1].series[0].tsHecha = 20;
+  assert.deepEqual(ultimaSerieHecha(ejs), { idx: 0, serie: 1 });
+  assert.equal(ultimaSerieHecha([ejV('a', 0, 3)]), null);
 });
