@@ -828,3 +828,26 @@ body:has(#vista-entrenar .en-descanso:not([hidden])) .en-vivo-pie{bottom:calc(11
 .en-elegir-on{border-color:var(--accent-ink);background:var(--accent-soft)}
 .en-foco-deshacer{justify-self:center;min-height:44px;padding:0 12px;border:0;background:none;color:var(--accent-deep);font-family:var(--sans);font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 @media (max-width:359px){.en-elegir-fila{grid-template-columns:14px minmax(0,1fr);gap:6px}}
+
+/* ── Antes de empezar (4-dic-2026) ───────────────────────────────────────────
+   Pantalla naranja entre elegir el descanso y la sesión: objetivo de la rutina
+   y los consejos que antes salían en cada serie. Relleno --accent-ink con
+   blanco encima (5,26:1); el botón invierte: fondo --bg y tinta --accent-deep. */
+.en-antes{min-height:calc(100dvh - 140px);color:#fff;display:flex;flex-direction:column}
+/* El hielo de styles.css va en ::before por encima del fondo: aquí el hielo se tiñe de naranja. */
+#vista-entrenar .en-antes::before{background:var(--accent-ink)}
+.en-antes .en-volver,.en-antes .en-ey,.en-antes .en-titulo,.en-antes .en-sub{color:#fff}
+.en-antes .en-titulo{font-size:28px}
+.en-antes-ejs{list-style:none;margin:0 0 20px;padding:0}
+.en-antes-ejs li{display:flex;align-items:baseline;gap:8px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.28);font-size:15px;line-height:1.4}
+.en-antes-sup{flex-shrink:0;font-family:var(--mono);font-weight:700}
+.en-antes-n{flex:1;min-width:0}
+.en-antes-p{flex-shrink:0;font-variant-numeric:tabular-nums;opacity:.92}
+.en-antes-tips{margin:0 0 28px;padding:0 0 0 18px;font-size:14px;line-height:1.55}
+.en-antes-tips li + li{margin-top:8px}
+.en-antes-ir{margin-top:auto;width:100%;min-height:56px;font-size:16px;font-weight:600;background:var(--bg);color:var(--accent-deep)}
+.en-antes-ir:focus-visible,.en-antes .en-volver:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+/* Foco sin RIR: Serie · Kg · Reps en tres columnas, más anchas. */
+.en-foco-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.en-foco-in{font-size:24px}

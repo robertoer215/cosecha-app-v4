@@ -1432,7 +1432,7 @@ function renderVista() {
     if (s) { pintarResumen(raiz, s, { editable: false }); return; }
     verSesionId = null;
   }
-  if (inicioPendiente) { pintarElegirDescanso(raiz); return; }
+  if (inicioPendiente) { 'descansoS' in inicioPendiente ? pintarAntesDeEmpezar(raiz) : pintarElegirDescanso(raiz); return; }
   if (borrador) {
     if (modoBiblioteca === 'rutina') { pintarBiblioteca(raiz, 'rutina'); return; }
     pintarEditorRutina(raiz);
@@ -1707,8 +1707,56 @@ function pintarElegirDescanso(raiz) {
         b.setAttribute('aria-busy', 'true');
         raiz.querySelector('.en-desc-espera').textContent = 'Preparando tu rutina…';
       }
-      empezarDesdeRutina(rutina, dia, v);
+      // Antes de arrancar, la pantalla «Antes de empezar» (con los nombres del
+      // catálogo, por eso se espera a que cargue).
+      const pend = inicioPendiente;
+      cargarCatalogo().finally(() => {
+        if (inicioPendiente !== pend) return;   // volvió atrás mientras cargaba
+        pend.descansoS = v;
+        render();
+        window.scrollTo(0, 0);
+      });
     }
+  });
+}
+
+// ── Antes de empezar: el objetivo de la rutina y dos consejos ───────────────
+// Lo que antes se repetía en cada serie del foco (objetivo de reps, RIR,
+// «empieza ligero») se dice una vez, en una pantalla naranja, antes de entrar.
+
+function pintarAntesDeEmpezar(raiz) {
+  const { rutina, dia, descansoS } = inicioPendiente;
+  const nombreDia = (rutina.dias || []).length > 1 ? ` · ${dia.nombre}` : '';
+  let letra = 0, conCarga = false;
+  const filas = (dia.bloques || []).flatMap(bl => {
+    const sup = bl.length > 1 ? letraGrupo(letra++) : '';
+    return bl.map((b, k) => {
+      const f = porId.get(b.idEjercicio);
+      if (usaCarga(f)) conCarga = true;
+      const { series } = sinCalentamientos(b.series ?? 3, b.plan ?? null);
+      const min = b.repsMin ?? b.repsMax, max = b.repsMax ?? b.repsMin;
+      const reps = max ? ` · ${min === max ? max : `${min}–${max}`} reps` : '';
+      return `<li>${sup ? `<span class="en-antes-sup">${sup}${k + 1}</span>` : ''}<span class="en-antes-n">${esc(b.nombre ?? f?.nombre ?? b.idEjercicio)}</span><span class="en-antes-p">${series} ${series === 1 ? 'serie' : 'series'}${reps}</span></li>`;
+    });
+  });
+  raiz.innerHTML = `
+  <div class="en-wrap en-antes">
+    <button type="button" class="en-volver" data-acc="antes-volver">${SVG_VOLVER}<span>Descanso</span></button>
+    <div class="en-ey">Antes de empezar</div>
+    <h2 class="en-titulo">${esc(rutina.nombre + nombreDia)}</h2>
+    <p class="en-sub">Tu objetivo de hoy${descansoS ? ` · descansas ${etiquetaDescanso(descansoS)} entre series` : ''}.</p>
+    <ol class="en-antes-ejs">${filas.join('')}</ol>
+    <ul class="en-antes-tips">
+      ${conCarga ? '<li><b>Empieza ligero:</b> con la barra sola o el peso más bajo.</li>' : ''}
+      <li><b>RIR:</b> las repeticiones que te quedaban al terminar (0 = no podías ni una más). Es opcional y lo anotas en «Ejercicios».</li>
+    </ul>
+    <button type="button" class="en-btn en-antes-ir" data-acc="antes-ir">Empezar</button>
+  </div>`;
+  raiz.querySelector('.en-wrap').addEventListener('click', e => {
+    const b = e.target.closest('[data-acc]');
+    if (!b) return;
+    if (b.dataset.acc === 'antes-volver') { delete inicioPendiente.descansoS; render(); window.scrollTo(0, 0); return; }
+    if (b.dataset.acc === 'antes-ir' && inicioPendiente) empezarDesdeRutina(rutina, dia, descansoS);
   });
 }
 
@@ -3402,7 +3450,7 @@ function leerFoco(serie) {
   const p = ctx.raiz.querySelector('.en-foco-in[data-campo="peso"]');
   if (r) { const v = parseInt(r.value, 10); serie.reps = Number.isFinite(v) && v > 0 ? v : 0; }
   if (p) { const v = parseFloat(p.value.replace(',', '.')); serie.pesoKg = aKg(Number.isFinite(v) && v > 0 ? v : 0, unidadPeso()); }
-  // El RIR solo se pinta en la parte principal: mini-series y bajadas no lo llevan.
+  // El foco ya no pinta el RIR (4-dic-2026): se anota en «Ejercicios». Si no hay campo, no se toca.
   const q = ctx.raiz.querySelector('.en-foco-in[data-campo="rir"]');
   if (q) { const v = parseInt(q.value, 10); serie.rir = Number.isFinite(v) && v >= 0 ? Math.min(v, 9) : null; }
 }
@@ -3736,8 +3784,7 @@ function htmlFoco(unidad) {
           aria-label="Peso de la ${nParte} en ${unidad}${s.tipo === 'restpause' ? ', el mismo de la serie' : ''}"${s.tipo === 'restpause' ? ' readonly aria-readonly="true"' : ''}><small>${unidad}</small></label>
         <label class="en-foco-st"><input class="en-foco-in" data-campo="reps" data-parte="1" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${Number(borradorParte.reps) || ''}" placeholder="0" aria-label="Repeticiones de la ${nParte}"><small>Reps</small></label>` : `
         <label class="en-foco-st"><input class="en-foco-in" data-campo="peso" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="decimal" value="${s.pesoKg ? fmtPeso(s.pesoKg, unidad) : ''}" placeholder="0" aria-label="Peso de la serie ${ref.serie + 1} en ${unidad}"><small>${unidad}</small></label>
-        <label class="en-foco-st"><input class="en-foco-in" data-campo="reps" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${s.reps || ''}" placeholder="0" aria-label="Repeticiones de la serie ${ref.serie + 1}"><small>Reps</small></label>
-        <label class="en-foco-st"><input class="en-foco-in" data-campo="rir" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${s.rir ?? ''}" placeholder="·" aria-label="RIR de la serie ${ref.serie + 1}: repeticiones que te quedaban, opcional"><small>RIR</small></label>`}
+        <label class="en-foco-st"><input class="en-foco-in" data-campo="reps" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${s.reps || ''}" placeholder="0" aria-label="Repeticiones de la serie ${ref.serie + 1}"><small>Reps</small></label>`}
       </div>
       ${conTecnicas ? `
       <p class="en-foco-tecnica">${esc(lineaTecnica)}</p>
@@ -3745,12 +3792,6 @@ function htmlFoco(unidad) {
       <div class="en-foco-salida-caja">
         <button type="button" class="en-foco-salida" data-acc="cerrar-tecnica"${borradorParte ? '' : ' hidden'}>Terminar la serie aquí</button>
       </div>` : ''}
-      <p class="en-foco-rango"${borradorParte ? ' aria-hidden="true" style="visibility:hidden"' : ''}>${[
-        ej.rango ? `Objetivo de la rutina: ${ej.rango.min === ej.rango.max ? ej.rango.max : `${ej.rango.min}–${ej.rango.max}`} reps` : '',
-        'RIR: repeticiones que te quedaban (opcional)',
-        // Sin peso anotado en un ejercicio con carga: por dónde empezar.
-        !(s.pesoKg > 0) && usaCarga(porId.get(ej.idEjercicio)) ? 'Empieza ligero: con la barra sola o el peso más bajo' : ''
-      ].filter(Boolean).join('<br>')}</p>
       <p class="en-foco-error" role="alert"></p>
     </div>` : `<p class="en-vacio en-foco-fin">Hiciste todas las series. Termina la sesión para ver tu resumen, o agrega otro ejercicio.</p>`;
 

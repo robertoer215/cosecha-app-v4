@@ -107,6 +107,11 @@ Top 5 de `../documentos/whoop-vs-cosecha-entrenar-2026-12-04.md`, aprobado por R
   (`siguienteEnTramo`: el ejercicio o su superserie por rondas) vía `sesion.elegida`.
 - «+ Serie»/«− Serie» anuncian el total nuevo; los «Empezar · Día N» llevan `aria-label` con el
   nombre de la rutina (había etiquetas iguales entre rutinas).
+- **«Antes de empezar»** (pedido de Roberto): tras elegir el descanso sale una pantalla naranja
+  (`pintarAntesDeEmpezar`, `inicioPendiente.descansoS`) con cada ejercicio, series y reps objetivo,
+  «Empieza ligero» y qué es el RIR, y un botón «Empezar». El hielo de `.en-wrap::before` se tiñe
+  de `--accent-ink`. Esos textos ya NO van en el foco.
+- **Foco sin RIR:** la tarjeta solo pide Kg y Reps (3 columnas); el RIR se anota en «Ejercicios».
 - No se hizo: impedir palomear con 0 reps (choca con «peso y reps opcionales», 31-oct-2026).
 
 ## Mejoras de los early adopters (4-dic-2026)
