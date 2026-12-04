@@ -264,7 +264,9 @@ export function migrar(crudo) {
     preferencias: {
       unidadPeso: (esObjeto(crudo.preferencias) ? crudo.preferencias.unidadPeso : crudo.perfil?.unidadPeso) === 'lb' ? 'lb' : 'kg',
       // Consejos de la guía ya vistos (js/guia.js): solo textos, lo demás se descarta.
-      ...(Array.isArray(crudo.preferencias?.guia) ? { guia: crudo.preferencias.guia.filter(x => typeof x === 'string') } : {})
+      ...(Array.isArray(crudo.preferencias?.guia) ? { guia: crudo.preferencias.guia.filter(x => typeof x === 'string') } : {}),
+      // Modo de armar el plato en Pedir: solo se guarda «A mi manera»; lo demás es Modo IA.
+      ...(crudo.preferencias?.modoPlato === 'manual' ? { modoPlato: 'manual' } : {})
     }
   };
 }

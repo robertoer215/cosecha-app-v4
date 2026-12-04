@@ -69,7 +69,7 @@ Detalle y decisiones de Roberto en `docs/arquitectura-rutinas-avanzadas.md`.
   técnica llevan una línea naranja (`resumenTecnica()`).
 - **Cuentas:** RP y drop suman sus
   partes al volumen (`volumenDeSerie`), pero el récord (mejor serie, 1RM) usa solo la
-  parte principal. Texto de una serie: `textoSerie()` («7×60 + 3 + 2 RP»).
+  parte principal. Texto de una serie: `textoSerie()` («60 kg × 7 + 3 + 2 RP», con la unidad activa; sin peso «12 reps»).
 - El círculo del foco no se mueve entre estados (los ±15 van a su derecha).
 
 ## Diario: escáner de código de barras (3-dic-2026)
@@ -83,6 +83,20 @@ Detalle y decisiones de Roberto en `docs/arquitectura-rutinas-avanzadas.md`.
 - Lo que no está en la base se registra a mano con id `COD-<código>`; el siguiente
   escaneo lo encuentra en el diario (`ultimaEntradaPorId`) y lo agrega directo.
 - iOS: `NSCameraUsageDescription` en `ios/App/App/Info.plist`.
+
+## Mejoras de los early adopters (4-dic-2026)
+Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
+- **Pedir tiene dos modos** (`modoPlato` en app.js, recordado en `preferencias.modoPlato`):
+  «Modo IA» calibra con `porcionar()` como siempre; «A mi manera» clava cada módulo en
+  Estándar, deja las pastillas abiertas y no muestra «Subí/Bajé…» ni «Cierre sugerido».
+- Las kcal que se MUESTRAN en Pedir son 4P+4C+9G, como en el Diario. El QR y lo que se
+  compara con cocina siguen con kcal de etiqueta (contrato sin cambios).
+- Diario: «Solo sé las calorías» reparte 20/50/30 (grasa = resto, para que las kcal
+  cuadren) y marca la entrada `estimado:true`.
+- Entrenar: «Serie hecha» registra con un toque sin cronometrar; descartar sigue
+  apareciendo solo con la sesión terminada, pero confirma si hay series.
+- El perfil conserva sus preselecciones («Perder grasa», «Moderado»): Roberto no aprobó
+  quitarlas.
 
 ## Arquitectura de Pedir (heredada)
 - `index.html` — markup, sin lógica inline salvo onclick que llaman funciones globales
@@ -129,7 +143,7 @@ con 3P+3C+3V; por eso además hay tope de módulos por categoría (MAX_MODULOS_C
   su tarjeta se pinta ELEGIDA ("En tu plato como extra"): tocarla lo quita, no lo
   duplica. El "Cierre sugerido" también se calcula sobre el plato con extras.
 - Tope de 2 módulos distintos por categoría, contando base Y extras (enCategoria):
-  la tercera tarjeta dice "Máximo 2 por categoría", no promete hipotético y el toque
+  la tercera tarjeta dice "Ya elegiste 2: quita una para cambiar", no promete hipotético y el toque
   no hace nada; el paso 5 no ofrece extras de una categoría al tope; n8n devuelve 400.
 - Las tarjetas son operables con teclado (role=button, tabindex=0, aria-pressed,
   Enter/Espacio); el keydown solo actúa si el foco está en la propia tarjeta.

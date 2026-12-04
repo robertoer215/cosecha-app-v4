@@ -330,3 +330,9 @@ test('migrar: conserva `estimado` de una entrada registrada solo con calorías, 
   assert.equal('estimado' in b, false);
   assert.equal('estimado' in c, false);
 });
+
+test('migrar conserva el modo «A mi manera» de Pedir y descarta valores raros', () => {
+  assert.equal(migrar({ v: 1, preferencias: { modoPlato: 'manual' } }).preferencias.modoPlato, 'manual');
+  assert.equal(migrar({ v: 1, preferencias: { modoPlato: 'hack' } }).preferencias.modoPlato, undefined);
+  assert.equal(migrar({ v: 1 }).preferencias.modoPlato, undefined);
+});

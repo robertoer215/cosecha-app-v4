@@ -45,6 +45,7 @@ const $ = id => document.getElementById(id);
 // rellena su perfil dos veces.
 let estadoLocal = almacen.cargar();
 const modulosMontados = {};
+if (estadoLocal.preferencias?.modoPlato === 'manual') { modoPlato = 'manual'; queueMicrotask(pintarModoPlato); }
 
 function getMetaCompartida() {
   if (meta && typeof meta.kcal === 'number') {
@@ -1219,12 +1220,18 @@ function verPastillas(id) {
   $('pills-' + id)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
+function pintarModoPlato() {
+  [['mp-ia', 'ia'], ['mp-manual', 'manual']].forEach(([idb, v]) => {
+    $(idb)?.classList.toggle('mt-active', v === modoPlato);
+    $(idb)?.setAttribute('aria-pressed', String(v === modoPlato));
+  });
+}
+
 window.setModoPlato = function(m) {
   modoPlato = m === 'manual' ? 'manual' : 'ia';
-  [['mp-ia', 'ia'], ['mp-manual', 'manual']].forEach(([idb, v]) => {
-    $(idb).classList.toggle('mt-active', v === modoPlato);
-    $(idb).setAttribute('aria-pressed', String(v === modoPlato));
-  });
+  pintarModoPlato();
+  // Se recuerda entre visitas (preferencias del almacén).
+  almacen.actualizar(e => ({ ...e, preferencias: { ...e.preferencias, modoPlato } }));
   // A mi manera: los tamaños a la vista. De vuelta en Modo IA, recalcular()
   // suelta lo que el cliente no ajustó a mano y la línea de porqué lo cuenta.
   if (modoPlato === 'manual') itemsElegidos().forEach(it => { ajustando[it.id] = true; });

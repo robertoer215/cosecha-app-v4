@@ -210,3 +210,18 @@ Cada fase se publica por separado, con su OK.
 2. **Parámetros:** editables, con valores por defecto (RP: 2 mini-series y 15 s; Drop: 1 bajada y −20 %).
 3. **Récords:** el calentamiento no cuenta; RP y drop suman volumen, pero el récord (1RM estimado) usa solo la serie principal.
 4. **Superseries:** de 2 a 4 ejercicios.
+
+---
+
+## 9. Ajustes tras la prueba con early adopters (4-dic-2026)
+
+Lo que este documento decía antes sigue valiendo salvo lo que se indica aquí.
+
+- **Texto de una serie** (`textoSerie`): peso primero y con unidad, «60 kg × 7 + 3 + 2 RP», «60 kg × 10 + 47.5 kg × 8 D», «12 reps» sin peso. El RIR anotado va al final: «80 kg × 8 (RIR 2)». Sustituye a «8×60 + 3 + 2 RP» de §3. Foco y «Ejercicios» usan el mismo orden: Kg · Reps · RIR.
+- **«Serie hecha»** (un toque, sin cronometrar): `serieHecha()` es `empezarSerie(true)` + `finDeSerie(false)`, así que rest-pause y drop set siguen por `siguienteParte()`. No guarda `durS`. Comparte fila con el botón grande.
+- **Foco:** «Saltar» bajo los ±15 (columna derecha) y «+ / − Serie» del ejercicio que toca en la columna izquierda. El círculo sigue sin moverse: las dos columnas miden menos que él.
+- **Reps heredadas** (`heredarASiguiente`): lo hecho reemplaza el mínimo del rango con que nace la serie siguiente; lo anotado a mano se respeta.
+- **Descartar:** con series hechas, el deslizador se cambia por «Descartar N series · Sí, descartar / Cancelar» (`pedirDescartar`); con 0 series descarta directo y el resumen se titula «Sesión sin series». Al descartar, aviso «Sesión descartada». Descartar sigue apareciendo solo con la sesión terminada.
+- **Descanso:** `OPCIONES_DESCANSO` suma 4 y 5 min.
+- **Tarjeta de rutina:** lista los ejercicios de cada día con «3 series × 8–12 reps» (`textoPlanEjercicio`) y dice el rango real de ejercicios por día (`textoEjerciciosPorDia`). El botón de una rutina de un solo día la nombra: «Empezar {nombre}».
+- **Biblioteca:** al agregar una variante se usa su nombre de biblioteca (`nombreVariante`: «Press de banca plano - Barra») y ese nombre guardado en la rutina manda al empezarla. En «Agregar ejercicio» de una rutina se marcan varios y se agregan con «Agregar (N)» (`seleccionBib`).
