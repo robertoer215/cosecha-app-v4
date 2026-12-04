@@ -1259,7 +1259,10 @@ function htmlResultados() {
     // por sinónimo, como "lengua" al buscar "taco").
     if (pidePlatillo(q)) {
       const qn = normalizarTexto(q).split(' ');
-      const conNombre = g.alimentos.filter(a => qn.every(w => incluyePalabra(normalizarTexto(a.nombre), w)));
+      const porNombre = g.alimentos.filter(a => qn.every(w => incluyePalabra(normalizarTexto(a.nombre), w)));
+      // Si el filtro dejaría la lista vacía («milanesa» solo existe como
+      // sinónimo), se enseñan los aciertos por sinónimo: mejor que nada.
+      const conNombre = g.platillos.length || g.cosecha.length || porNombre.length ? porNombre : g.alimentos;
       return `${parcial}${seccion('Platillos', g.platillos, 10, 'platillos')}
       ${seccion('Del menú COSECHA', g.cosecha, 4, 'cosecha')}
       ${seccion('Alimentos', conNombre, 6, 'alimentos')}

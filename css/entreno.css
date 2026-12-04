@@ -768,3 +768,14 @@ body:has(#vista-entrenar:not([hidden]) .en-vivo .en-descanso:not([hidden])) .en-
 .en-confirma-btns .en-btn{flex:1;padding-left:12px;padding-right:12px}
 .en-confirma-si{background:var(--danger);color:#fff}
 .en-aviso-inicio{min-height:48px;padding-right:16px}
+/* Sesión sin series: descartar va arriba, a la vista; guardar queda de secundario. */
+.en-res-vacia{margin-bottom:20px}
+.en-res-vacia .en-desliza{margin-top:0}
+.en-guardar-pie .en-btn-ghost{width:100%;background:var(--bg)}
+/* Selección múltiple al armar una rutina: lo marcado se ve lleno y «Agregar (N)»
+   flota abajo (se esconde con el panel de filtros abierto, que trae su propio pie). */
+.en-var[aria-pressed="true"]{background:var(--accent-ink);border-color:var(--accent-ink);color:var(--bg)}
+.en-var[aria-pressed="true"] svg{color:var(--bg)}
+.en-ej-row[aria-pressed="true"]{background:var(--accent-soft)}
+.en-ej-row[aria-pressed="true"] .en-ej-row-acc{font-weight:700}
+.en-fpanel:not([hidden]) ~ .en-sel-pie{display:none}

@@ -1269,9 +1269,9 @@ function renderSugg() {
   const gP=meta.prot-t.prot,gC=meta.carb-t.carb,gG=Math.round((meta.gras-t.gras)*10)/10;
   const suggs=[];
   // Un extra cuenta para el tope de su categoría: si ya hay dos módulos, no se ofrece.
-  const libre=cat=>enCategoria(cat)<MAX_MODULOS_CAT;
-  // El mejor candidato de la categoría que no esté en el plato ni descartado con «No, gracias».
-  const mejor=(cat,k)=>ING.filter(i=>i.cat===cat&&!(selBase[cat]||[]).includes(i.id)&&!selExtra[i.id]&&!extrasNo[i.id]).sort((a,b2)=>b2[k]-a[k])[0];
+  // Y un «No, gracias» vale para toda la categoría: no se ofrece otra proteína en su lugar.
+  const libre=cat=>!extrasNo[cat]&&enCategoria(cat)<MAX_MODULOS_CAT;
+  const mejor=(cat,k)=>ING.filter(i=>i.cat===cat&&!(selBase[cat]||[]).includes(i.id)&&!selExtra[i.id]).sort((a,b2)=>b2[k]-a[k])[0];
   if(gP>8&&libre('proteina')){const b=mejor('proteina','prot');if(b)suggs.push({it:b,why:`Faltan ~${gP}g de proteína para alcanzar tu meta.`,m:'Proteína'});}
   if(gC>10&&libre('carbohidrato')){const b=mejor('carbohidrato','carb');if(b)suggs.push({it:b,why:`Faltan ~${gC}g de carbohidratos para energía sostenida.`,m:'Carbohidrato'});}
   if(gG>5&&libre('grasa')){const b=mejor('grasa','gras');if(b)suggs.push({it:b,why:`Faltan ~${gG}g de grasas saludables.`,m:'Grasa'});}
@@ -1301,7 +1301,7 @@ function renderSugg() {
       <div class="size-pills" role="group" aria-label="Tamaño de ${it.nombre}">${tamanosPermitidos(it).map(k=>{const sv=SIZES.find(x=>x.k===k);return `<div class="sz-pill${sz===k?' sz-on':''}" role="button" tabindex="0" aria-pressed="${sz===k}" aria-label="${sv.l}, ${mac(it,k).g} gramos" onclick="setSzE('${it.id}',${k})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setSzE('${it.id}',${k});}">${sv.c||sv.l}</div>`;}).join('')}</div>
       <div class="sugg-controls">
         <div class="sugg-price">$${precio(it,sz)}</div>
-        ${isOn?'':`<button type="button" class="btn-add on" aria-label="No, gracias: no agregar ${it.nombre}" onclick="descartarExtra('${it.id}')">No, gracias</button>`}
+        ${isOn?'':`<button type="button" class="btn-add on" aria-label="No, gracias: no agregar ${it.nombre}" onclick="descartarExtra('${it.id}','${it.cat}')">No, gracias</button>`}
         <button type="button" class="btn-add ${isOn?'on':'off'}" aria-label="${isOn?'Quitar':'Agregar'} ${it.nombre}" onclick="toggleE('${it.id}')">${isOn?'Quitar':'+ Agregar'}</button>
       </div>
     </div>`;
@@ -1316,20 +1316,21 @@ function renderSugg() {
     // El "✓" solo con el umbral OFICIAL de la app (±UMBRAL_G por macro, el
     // mismo del tracker y el resumen) y mirando también los EXCESOS: afirmar
     // "ya cubre tu meta" con la barra de carbos rayada arriba se contradecía.
-    const enMeta=Math.abs(gP)<=UMBRAL_G&&Math.abs(gC)<=UMBRAL_G&&Math.abs(gG)<=UMBRAL_G;
+    // La grasa con el redondeo del veredicto y del resumen: 4,5 g de menos es «en tu meta» en los tres.
+    const enMeta=Math.abs(gP)<=UMBRAL_G&&Math.abs(gC)<=UMBRAL_G&&Math.abs(Math.round(-gG))<=UMBRAL_G;
     const exceso=[];
     if(-gP>UMBRAL_G)exceso.push(`${Math.round(-gP)} g de proteína`);
     if(-gC>UMBRAL_G)exceso.push(`${Math.round(-gC)} g de carbohidratos`);
     if(-gG>UMBRAL_G)exceso.push(`${Math.round(-gG*10)/10} g de grasas`);
     html+=enMeta
       ?`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-mark">✓</div><div class="sugg-ok-lbl">Tu plato ya cubre tu meta nutricional.</div></div></div>`
-      :`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-lbl" style="padding:1.25rem">${exceso.length?`Llevas ${exceso.join(' y ')} por encima de tu meta. Puedes ajustar tamaños en el paso anterior.`:'Tu plato está muy cerca de tu meta: revisa el detalle en el resumen.'}</div></div></div>`;
+      :`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-lbl" style="padding:1.25rem">${exceso.length?`Llevas ${exceso.join(' y ')} por encima de tu meta. Puedes ajustar tamaños en el paso anterior.`:(gP>8||gC>10||gG>5)?'Sin más extras que sugerir. Puedes ajustar tamaños en los pasos anteriores o seguir a tu resumen.':'Tu plato está muy cerca de tu meta: revisa el detalle en el resumen.'}</div></div></div>`;
   }
   $('sugg-wrap').innerHTML=html;
 }
 
-// «No, gracias»: esa sugerencia no vuelve en esta consulta (puede salir la siguiente mejor).
-window.descartarExtra = function(id){ extrasNo[id]=true; delete szExtra[id]; renderSugg(); };
+// «No, gracias»: no se vuelve a sugerir un extra de esa categoría en esta consulta.
+window.descartarExtra = function(id,cat){ extrasNo[cat]=true; delete szExtra[id]; renderSugg(); };
 window.setSzE = function(id,k){ szExtra[id]=k; recalcular([id]); renderSugg(); updateGlobalTracker(); };
 window.toggleE = function(id){
   if(selExtra[id]){ delete selExtra[id]; }

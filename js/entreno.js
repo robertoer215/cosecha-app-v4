@@ -754,6 +754,7 @@ let abiertosBib = new Map(); // maestro → abierto/cerrado a mano (si no, se ab
 let masBib = new Set();      // grupos de variantes con «+N más» ya desplegado
 let volverBib = null;        // { y, id }: dónde estaba la Biblioteca al abrir una ficha
 let consultaBib = '';        // texto del buscador (sobrevive repintados)
+let seleccionBib = new Map(); // id → nombre: marcados en «Agregar ejercicio» de una rutina; se agregan juntos
 
 let descansoObj = null;      // objeto de crearDescanso() del descanso vivo
 let avisadoFin = false;      // para avisar UNA vez al llegar a cero
@@ -1065,6 +1066,7 @@ function descartarSesion() {
   escribir(e => almacen.guardarSesionActiva(e, null));
   avisoInicio = 'Sesión descartada';
   render();
+  window.scrollTo(0, 0);
   anunciar('Sesión descartada.');
 }
 
@@ -2394,8 +2396,12 @@ function guardarBorrador(wrap) {
   window.scrollTo(0, 0);
 }
 
-function agregarEjercicioARutina(id, nombre) {
-  borrador.ejercicios.push(ejercicioDeRutina(id, nombre));
+// `lista`: pares [id, nombre] en el orden en que se marcaron en la biblioteca.
+function agregarEjerciciosARutina(lista) {
+  if (!lista.length) return;
+  const antes = borrador.ejercicios.length;
+  for (const [id, nombre] of lista) borrador.ejercicios.push(ejercicioDeRutina(id, nombre));
+  seleccionBib.clear();
   borrador.sucio = true;
   if (erroresBorrador.ejercicios) delete erroresBorrador.ejercicios;
   modoBiblioteca = null;
@@ -2403,9 +2409,26 @@ function agregarEjercicioARutina(id, nombre) {
   // El ejercicio recién agregado queda a la vista (no al fondo de la página),
   // con el foco en su «⋯» y un aviso para lectores de pantalla.
   const k = borrador.ejercicios.length - 1;
-  ctx.raiz.querySelector(`.en-ed-item[data-idx="${k}"]`)?.scrollIntoView({ block: 'center' });
-  ctx.raiz.querySelector(`[data-acc="ed-menu"][data-idx="${k}"]`)?.focus({ preventScroll: true });
-  anunciarEditor(`${nombre} agregado, posición ${k + 1} de ${k + 1}.`);
+  ctx.raiz.querySelector(`.en-ed-item[data-idx="${antes}"]`)?.scrollIntoView({ block: 'center' });
+  ctx.raiz.querySelector(`[data-acc="ed-menu"][data-idx="${antes}"]`)?.focus({ preventScroll: true });
+  anunciarEditor(lista.length > 1 ? `${lista.length} ejercicios agregados; la rutina tiene ${k + 1}.`
+    : `${lista[0][1]} agregado, posición ${k + 1} de ${k + 1}.`);
+}
+
+// Selección múltiple al armar una rutina: tocar un ejercicio lo marca (o lo
+// desmarca) y «Agregar (N)» los lleva todos juntos; antes era un viaje a la
+// biblioteca por cada uno. Se pinta EN SITIO para no perder el scroll.
+function pintarSeleccion(cont) {
+  cont.querySelectorAll('[data-acc="ej"]').forEach(b => {
+    const on = seleccionBib.has(b.dataset.id);
+    b.setAttribute('aria-pressed', String(on));
+    const acc = b.querySelector('.en-ej-row-acc');
+    if (acc) acc.textContent = on ? 'Marcado' : 'Agregar';
+  });
+  const pie = cont.querySelector('.en-sel-pie');
+  if (!pie) return;
+  pie.hidden = !seleccionBib.size;
+  pie.firstElementChild.textContent = `Agregar (${seleccionBib.size})`;
 }
 
 // ── Biblioteca (pestaña y overlay "agregar a la sesión") ─────────────────────
@@ -2439,10 +2462,12 @@ function pintarBiblioteca(cont, destino) {
     <div class="en-wrap">
       <button type="button" class="en-volver" data-acc="volver">${SVG_VOLVER}<span>${enSesion ? 'Volver a la sesión' : 'Volver a la rutina'}</span></button>
       <h2 class="en-titulo">Agregar ejercicio</h2>
+      ${enSesion ? '' : '<p class="en-sub">Marca todos los que quieras y toca «Agregar».</p>'}
       <div class="en-panel"></div>
     </div>${enSesion ? htmlBarraDescanso() : ''}`;
     cont.querySelector('[data-acc="volver"]').addEventListener('click', () => {
       modoBiblioteca = null;
+      seleccionBib.clear();
       panelFiltros = false;
       render();
     });
@@ -2463,7 +2488,9 @@ function pintarBiblioteca(cont, destino) {
     </div>
     ${listo ? htmlFiltrosActivos() + htmlPanelFiltros(res) : ''}
     <p class="en-sr en-busca-estado" role="status" aria-live="polite"></p>
-    ${htmlResultadosBiblioteca(destino, res)}`;
+    ${htmlResultadosBiblioteca(destino, res)}
+    ${destino === 'rutina' ? '<div class="en-guardar-pie en-sel-pie" hidden><button type="button" class="en-btn en-btn-main" data-acc="agregar-sel"></button></div>' : ''}`;
+  if (destino === 'rutina') pintarSeleccion(cont);
 
   const input = cont.querySelector('.en-busca-in');
   input.addEventListener('input', () => {
@@ -2491,6 +2518,7 @@ function pintarBiblioteca(cont, destino) {
     const acc = b.dataset.acc;
     if (acc === 'ej') elegirEjercicio(b.dataset.id, destino, b.dataset.nombre);
     else if (acc === 'libre') elegirLibre(destino);
+    else if (acc === 'agregar-sel') { consultaBib = ''; panelFiltros = false; agregarEjerciciosARutina([...seleccionBib]); }
     else if (acc === 'reintentar-cat') {
       // A mano, sin esperar: la señal pudo volver hace un segundo.
       cargarCatalogo().then(() => { if (destino ? modoBiblioteca === destino : subtab === 'biblioteca' && !modoBiblioteca) render(); });
@@ -2719,6 +2747,7 @@ function actualizarBiblioteca(cont, destino) {
   const res = datosBiblioteca();
   const nf = cuentaFiltros(filtrosBib);
   cont.querySelector('.en-busca-res')?.replaceWith(htmlANodo(htmlResultadosBiblioteca(destino, res)));
+  if (destino === 'rutina') pintarSeleccion(cont);
   cont.querySelector('.en-factivos')?.replaceWith(htmlANodo(htmlFiltrosActivos()));
   const fb = cont.querySelector('[data-acc="filtros"]');
   if (fb) {
@@ -2756,11 +2785,17 @@ function htmlLibre(q) {
 // agrega con el nombre que se eligió, no con otro del catálogo.
 function elegirEjercicio(id, destino, nombre) {
   const f = porId.get(id);
+  // En una rutina se marca (o desmarca) y se sigue en la biblioteca: el panel
+  // de filtros se queda como está.
+  if (destino === 'rutina') {
+    if (!seleccionBib.delete(id)) seleccionBib.set(id, nombre ?? f?.nombre ?? id);
+    pintarSeleccion(ctx.raiz);
+    return;
+  }
   // La próxima vez que se abra la biblioteca empieza con el panel cerrado (los
   // filtros marcados siguen, visibles como etiquetas).
   panelFiltros = false;
   if (destino === 'sesion') { consultaBib = ''; agregarEjercicioASesion(id, nombre ?? f?.nombre ?? id); return; }
-  if (destino === 'rutina') { consultaBib = ''; agregarEjercicioARutina(id, nombre ?? f?.nombre ?? id); return; }
   // Desde la Biblioteca se abre su FICHA (instrucciones, fotos, músculos): antes
   // tocar la fila arrancaba una sesión al instante, y las instrucciones
   // traducidas de 871 ejercicios no se veían en ninguna pantalla.
@@ -2828,7 +2863,7 @@ function elegirLibre(destino) {
   const id = 'LIBRE-' + normalizar(nombre).replace(/\s+/g, '-');
   consultaBib = '';
   if (destino === 'sesion') agregarEjercicioASesion(id, nombre);
-  else if (destino === 'rutina') agregarEjercicioARutina(id, nombre);
+  else if (destino === 'rutina') agregarEjerciciosARutina([...seleccionBib, [id, nombre]]);
   else {
     sesion = nuevaSesion(null);
     sesion.ejercicios.push(ejercicioDeSesion(id, nombre, descansoDeSesion(), null, 3));
@@ -2969,6 +3004,9 @@ function htmlPeriodo() {
   </div>`;
 }
 
+// «Volumen» en llano, con la unidad activa (resumen, Progreso y detalle).
+const htmlAyudaVolumen = unidad => `<p class="en-ayuda-txt">Volumen: ${unidad === 'lb' ? 'libras movidas' : 'kilos movidos'} en total (peso × repeticiones de cada serie).</p>`;
+
 function textoMejor(m, unidad) {
   return m.pesoKg > 0 ? `${fmtPeso(m.pesoKg, unidad)} ${unidad} × ${m.reps} reps` : `${m.reps} reps`;
 }
@@ -2995,6 +3033,7 @@ function pintarPanelProgreso(panel) {
       <h3 class="en-prog-t">Volumen promedio por sesión</h3>
       ${htmlPeriodo()}
     </div>
+    ${htmlAyudaVolumen(unidad)}
     <div class="en-kpi"><span class="en-kpi-n">${fmtNum(act.promedio, unidad)}</span><span class="en-kpi-u">${unidad}</span></div>
     ${htmlCambio(cambioPct(act.promedio, ant.promedio), etqAnt)}
     <div class="en-mini-stats">
@@ -3033,7 +3072,7 @@ function htmlSesionEjercicio(h, unidad, n) {
     </summary>
     <div class="en-rec-cuerpo">
       <div class="en-rec-fila en-rec-hd" aria-hidden="true"><span>Reps</span><span>Peso</span></div>
-      ${h.series.map(x => `<div class="en-rec-fila"><span>${x.reps}${x.partes?.length ? ` + ${x.partes.map(pt => x.tipo === 'drop' && pt.pesoKg > 0 ? `${pt.reps}×${fmtPeso(pt.pesoKg, unidad)}` : pt.reps).join(' + ')}` : ''}${TECNICAS[x.tipo]?.insignia ? ` <span class="en-tec"><span aria-hidden="true">${TECNICAS[x.tipo].insignia}</span><span class="en-sr">${TECNICAS[x.tipo].nombre}</span></span>` : ''}</span><span>${x.pesoKg > 0 ? `${fmtPeso(x.pesoKg, unidad)} ${unidad}` : 'peso corporal'}${x === pr ? ' <em class="en-rec-pr">mejor serie</em>' : ''}</span></div>`).join('')}
+      ${h.series.map(x => `<div class="en-rec-fila"><span>${x.reps}${x.partes?.length ? ` + ${x.partes.map(pt => x.tipo === 'drop' && pt.pesoKg > 0 ? `${fmtPeso(pt.pesoKg, unidad)} ${unidad} × ${pt.reps}` : pt.reps).join(' + ')}` : ''}${Number.isFinite(x.rir) ? ` (RIR ${x.rir})` : ''}${TECNICAS[x.tipo]?.insignia ? ` <span class="en-tec"><span aria-hidden="true">${TECNICAS[x.tipo].insignia}</span><span class="en-sr">${TECNICAS[x.tipo].nombre}</span></span>` : ''}</span><span>${x.pesoKg > 0 ? `${fmtPeso(x.pesoKg, unidad)} ${unidad}` : 'peso corporal'}${x === pr ? ' <em class="en-rec-pr">mejor serie</em>' : ''}</span></div>`).join('')}
       <div class="en-rec-fila en-rec-tot"><span><b>${h.totalReps}</b> reps</span><span>${h.volumen > 0 ? `<b>${fmtNum(h.volumen, unidad)}</b> ${unidad} de volumen` : ''}</span></div>
       <button type="button" class="en-btn en-btn-ghost en-rec-ir" data-acc="ver-sesion" data-sid="${esc(h.sesionId)}">Ver la sesión</button>
     </div>
@@ -3087,6 +3126,7 @@ function pintarDetalleEjercicio(raiz, id) {
         <span><b>${nAct.series}</b> series</span>
         ${rm > 0 ? `<span><b>${fmtPeso(rm, unidad)}</b> ${unidad} 1RM <em>estimado</em></span>` : ''}
       </div>
+      ${rm > 0 ? '<p class="en-ayuda-txt">1RM estimado: lo máximo que podrías levantar una vez, calculado con tu mejor serie.</p>' : ''}
       ${htmlGrafica(barrasPeriodo(sesiones, periodoProg, id, metrica), uMet, (metrica === 'reps' ? 'Repeticiones' : 'Volumen') + ' por ' + (periodoProg === '6m' ? 'mes' : 'sesión'))}
       <div class="en-sec-lbl">Récords personales</div>
       ${top.map((h, i) => htmlSesionEjercicio(h, unidad, i + 1)).join('')}`
@@ -3975,14 +4015,14 @@ function pintarResumen(raiz, ses, { editable }) {
     <h2 class="en-titulo">${esc(nombreSesion(ses))}</h2>
     <p class="en-sub">${esc(fechaCorta(ses.inicioMs))}</p>
     ${vacia ? `<p class="en-vacio">No marcaste ninguna serie. Vuelve a la sesión para seguir, o descártala.</p>
-    <div class="en-vivo-acciones">${htmlDesliza()}</div>` : ''}
+    <div class="en-vivo-acciones en-res-vacia">${htmlDesliza()}</div>` : ''}
 
     <div class="en-stats">
       <div class="en-stat"><span class="en-stat-val">${min}</span><span class="en-stat-lbl">min</span></div>
       <div class="en-stat"><span class="en-stat-val">${nSeries}</span><span class="en-stat-lbl">${nSeries === 1 ? 'serie' : 'series'}</span></div>
       <div class="en-stat"><span class="en-stat-val">${vol > 0 ? fmtPeso(vol, unidad) : '—'}</span><span class="en-stat-lbl">${vol > 0 ? unidad + ' de volumen' : 'peso corporal'}</span></div>
     </div>
-    ${vol > 0 ? `<p class="en-ayuda-txt">Volumen: ${unidad === 'lb' ? 'libras movidas' : 'kilos movidos'} en total (peso × repeticiones de cada serie).</p>` : ''}
+    ${vol > 0 ? htmlAyudaVolumen(unidad) : ''}
 
     ${grupos.length ? `<div class="en-sec-lbl">Series por grupo muscular</div>
     ${grupos.map(([g, n]) => `
