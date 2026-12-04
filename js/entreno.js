@@ -3570,10 +3570,6 @@ function htmlFoco(unidad) {
         !(s.pesoKg > 0) && usaCarga(porId.get(ej.idEjercicio)) ? 'Empieza ligero: con la barra sola o el peso más bajo' : ''
       ].filter(Boolean).join('<br>')}</p>
       <p class="en-foco-error" role="alert"></p>
-      <div class="en-foco-pie">
-        <button type="button" class="en-serie-btn" data-acc="serie" data-idx="${ref.idx}" aria-label="Añadir una serie a ${esc(ej.nombre)}">${SVG_SUMAR}<span>Serie</span></button>
-        ${ej.series.length > 1 ? `<button type="button" class="en-serie-btn en-serie-btn-menos" data-acc="menos-serie" data-idx="${ref.idx}" aria-label="Quitar la última serie de ${esc(ej.nombre)}">${SVG_RESTAR}<span>Serie</span></button>` : ''}
-      </div>
     </div>` : `<p class="en-vacio en-foco-fin">Hiciste todas las series. Termina la sesión para ver tu resumen, o agrega otro ejercicio.</p>`;
 
   const boton = ef.tipo === 'activo'
@@ -3586,17 +3582,25 @@ function htmlFoco(unidad) {
       ? `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="terminar">Terminar sesión</button>
          <button type="button" class="en-btn en-btn-ghost en-add-ej" data-acc="agregar">+ Agregar ejercicio</button>`
       : `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="empezar-serie">Empezar serie</button>`;
-  // Un toque para quien no cronometra. Su hueco se reserva también con la
-  // serie en curso: aparecer o irse no mueve el deslizador de abajo.
-  const unToque = ef.tipo === 'fin' ? ''
-    : `<button type="button" class="en-btn en-btn-ghost en-foco-hecha" data-acc="serie-hecha"${['calentamiento', 'listo', 'descanso'].includes(ef.tipo) ? '' : ' hidden'}
-        aria-label="Serie hecha: la marca con el peso y las repeticiones de arriba, sin cronometrarla">Serie hecha</button>`;
+  // Un toque para quien no cronometra: va en la MISMA fila que el botón
+  // grande, así aparecer o irse (serie en curso) no mueve nada de abajo.
+  const botones = ef.tipo === 'fin' ? boton : `<div class="en-foco-btns">${boton}
+    <button type="button" class="en-btn en-btn-ghost en-foco-hecha" data-acc="serie-hecha"${['calentamiento', 'listo', 'descanso'].includes(ef.tipo) ? '' : ' hidden'}
+      aria-label="Serie hecha: la marca con el peso y las repeticiones de arriba, sin cronometrarla">Serie hecha</button>
+  </div>`;
 
   // Los ±15 van a la DERECHA del círculo (pedido de Roberto, 30-oct-2026):
   // debajo empujaban la tarjeta y el botón al entrar y salir del descanso.
+  // «+ / − Serie» del ejercicio que toca, a la IZQUIERDA del círculo: siempre
+  // en su sitio (los ±15 y Saltar del descanso van a la derecha).
   return `
   <div class="en-foco">
     <div class="en-foco-fila">
+      ${ej ? `<div class="en-foco-series" role="group" aria-label="Series de ${esc(ej.nombre)}">
+        <span class="en-foco-series-lbl" aria-hidden="true">Series</span>
+        <button type="button" class="en-d-aj" data-acc="serie" data-idx="${ref.idx}" aria-label="Añadir una serie a ${esc(ej.nombre)}">${SVG_SUMAR}</button>
+        <button type="button" class="en-d-aj" data-acc="menos-serie" data-idx="${ref.idx}" aria-label="Quitar la última serie de ${esc(ej.nombre)}"${ej.series.length > 1 ? '' : ' aria-disabled="true"'}>${SVG_RESTAR}</button>
+      </div>` : ''}
       <div class="en-foco-anillo" data-estado="${ef.tipo}">
         <div class="en-foco-centro">
           <canvas class="en-foco-orbe" aria-hidden="true"></canvas>
@@ -3611,8 +3615,7 @@ function htmlFoco(unidad) {
       </div>
     </div>
     ${tarjeta}
-    ${boton}
-    ${unToque}
+    ${botones}
     <span class="en-sr en-sr-descanso" aria-live="polite"></span>
     ${ef.tipo !== 'fin' ? `<div class="en-vivo-acciones">${htmlDesliza('terminar')}</div>` : ''}
   </div>`;
