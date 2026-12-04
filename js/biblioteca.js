@@ -162,6 +162,16 @@ function construir(catalogo, grupos) {
   return maestros;
 }
 
+// Nombre de una variante tal como se eligió en la biblioteca: maestro + grupo
+// + etiqueta («Press de banca» › «Plano» › «Barra» → «Press de banca plano -
+// Barra»). El catálogo la llama «Press de banca agarre medio - Barra» y quien
+// tocó «Barra» no reconocía lo que se había agregado. Sin etiqueta propia
+// (ejercicio suelto) vale el nombre del catálogo.
+export function nombreVariante(maestro, grupo, etiqueta, nombreCatalogo) {
+  if (!maestro || !etiqueta || etiqueta === nombreCatalogo) return nombreCatalogo;
+  return `${maestro}${grupo ? ' ' + String(grupo).toLowerCase() : ''} - ${etiqueta}`;
+}
+
 function nuevoMaestro(nombre, grupos) {
   const vs = grupos.flatMap(g => g.variantes);
   // peso: suma de las 3 variantes más populares. Desempata maestros de igual

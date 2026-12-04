@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalizar, equipoDe, construirMaestros, buscarMaestros, filtrosVacios, cuentaFiltros,
          marcarFiltro, quitarFiltro, partesMarcadas, zonasParaAfinar, zonaDe, nombreParte, ZONAS,
-         OPCIONES_FILTRO } from '../js/biblioteca.js';
+         OPCIONES_FILTRO, nombreVariante } from '../js/biblioteca.js';
 
 const ej = (id, nombre, equipo, musculo, extra = {}) => ({ id, nombre, nombreEn: id, equipo,
   musculosPrimarios: [musculo], musculosSecundarios: [], categoria: 'fuerza', nivel: 'principiante', ...extra });
@@ -231,4 +231,13 @@ test('datos reales: cada ejercicio no oculto queda en algún maestro y las casil
   assert.ok(buscarMaestros(ms, '', ab).some(x => x.m.nombre === 'Escaladores'), 'Escaladores también en Abdomen');
   const top = buscarMaestros(ms, '', filtrosVacios()).slice(0, 3).map(x => x.m.nombre);
   assert.ok(top.includes('Press de banca') && top.includes('Sentadilla'), `los básicos primero: ${top}`);
+});
+
+test('nombreVariante: lo agregado se llama como la variante que se tocó', () => {
+  // «Press de banca» › «Plano» › «Barra» ya no se agrega como «Press de banca agarre medio - Barra».
+  assert.equal(nombreVariante('Press de banca', 'Plano', 'Barra', 'Press de banca agarre medio - Barra'), 'Press de banca plano - Barra');
+  assert.equal(nombreVariante('Peso muerto', '', 'Rumano', 'Peso muerto rumano'), 'Peso muerto - Rumano');
+  // Sin etiqueta propia (ejercicio suelto) vale el nombre del catálogo.
+  assert.equal(nombreVariante('Plancha', '', 'Plancha', 'Plancha'), 'Plancha');
+  assert.equal(nombreVariante('', '', 'Barra', 'Curl - Barra'), 'Curl - Barra');
 });

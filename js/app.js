@@ -1,6 +1,7 @@
 import { ING, SIZES, OBJ_LABEL, CATS, CAT_LABEL, IMG_DIR, MAX_MODULOS_CAT } from './data.js';
 import { precio, mac, calcularMeta, metaManualComida, metaManualTotal,
-         porcionar, explicarCambio, proponerCierre, tamanosPermitidos, UMBRAL_G, cubrenGrasa, nombreCorto } from './calc.js';
+         porcionar, explicarCambio, proponerCierre, tamanosPermitidos, UMBRAL_G, cubrenGrasa, nombreCorto,
+         kcalDeMacros, veredictoPlato } from './calc.js';
 import { armarPedido, clavePedido, compararConCocina, llamarCocina, K_DE_ETIQUETA, origenMeta } from './cocina.js';
 import * as almacen from './almacen.js';
 import { iniciarGuia } from './guia.js';
@@ -20,6 +21,13 @@ let meta = {}, selBase = {}, szBase = {}, selExtra = {}, szExtra = {};
 //             el override). El resumen, el QR y el ticket lo leen tal cual, así
 //             que nada aguas abajo tuvo que enterarse del cambio.
 let szManual = {}, ajustando = {}, ultimoPorc = null, porque = null, idsRecalc = [];
+// Dos modos de armar el plato: 'ia' (la app calibra las porciones) o 'manual'
+// («A mi manera»: cada módulo entra en Estándar y nada se mueve solo).
+// shortcut: vive solo en memoria; el almacén descarta preferencias que no
+// conoce (migrar), recordarlo entre visitas pide tocar js/almacen.js.
+let modoPlato = 'ia';
+// Sugerencias que el cliente descartó con «No, gracias» (hasta la próxima consulta).
+let sinCierre = false, extrasNo = {};
 let modoActual = 'calc';
 let subModoActual = 'comida';
 let platoCatIdx = 0;
@@ -147,7 +155,8 @@ window.agregarPlatoAlDiario = function() {
   };
   // Escritura ATÓMICA: la entrada se añade sobre el estado fresco del disco.
   // Con el snapshot viejo de esta pestaña se borraba lo registrado en Diario.
-  const r = almacen.actualizar(e => almacen.agregarAlDiario(e, almacen.hoyISO(), almacen.comidaPorHora(), entrada));
+  const comida = comidaDelPlato();
+  const r = almacen.actualizar(e => almacen.agregarAlDiario(e, almacen.hoyISO(), comida, entrada));
   estadoLocal = r.estado;
   if (!btn) return;
   if (!r.guardado) {
@@ -155,11 +164,30 @@ window.agregarPlatoAlDiario = function() {
     btn.textContent = 'No se pudo guardar en este dispositivo. Toca para reintentar';
     return;
   }
-  btn.textContent = '✓ En tu diario de hoy · Ver diario →';
+  btn.textContent = `✓ En tu${plural(comida)} ${comida} de hoy · Ver diario →`;
   btn.classList.add('ok');
   btn.dataset.ok = '1';
   platoEnDiario = clavePlato();
+  pintarDiarioPlato();
 };
+
+// La comida a la que irá el plato: la de esta hora, salvo que el cliente toque
+// otra pastilla. El botón la nombra para que nadie la descubra en el Diario.
+let comidaPlato = null;
+const plural = c => c === 'colaciones' ? 's' : '';   // «mis colaciones», «tus colaciones»
+function comidaDelPlato() { return comidaPlato || almacen.comidaPorHora(); }
+function pintarDiarioPlato() {
+  const bd = $('btn-diario-plato'), hecho = bd.dataset.ok === '1', c = comidaDelPlato();
+  // Ya guardado, cambiar de pastilla no movería la entrada: se esconden.
+  $('diario-comidas').hidden = hecho;
+  document.querySelectorAll('#diario-comidas .st-btn').forEach(b => {
+    const on = b.dataset.c === c;
+    b.classList.toggle('st-active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  if (!hecho) bd.textContent = `+ Añadir a mi${plural(c)} ${c}`;
+}
+window.setComidaPlato = function(c) { comidaPlato = c; pintarDiarioPlato(); };
 
 // Clave del plato en pantalla (meta + líneas con tamaño): volver al resumen
 // del MISMO plato no reactiva el botón; solo un plato distinto lo rearma.
@@ -591,6 +619,7 @@ window.calcular = function() {
   }
   selBase = {}; szBase = {}; selExtra = {}; szExtra = {};
   szManual = {}; ajustando = {}; ultimoPorc = null; porque = null; idsRecalc = [];
+  sinCierre = false; extrasNo = {}; comidaPlato = null;
   platoCatIdx = 0;
   reiniciarCocina();
   persistirPerfilYMeta();
@@ -653,6 +682,10 @@ function fijosVigentes(items) {
   items.forEach(it => {
     if (selExtra[it.id]) f[it.id] = szExtra[it.id] ?? 1;
     else if (szManual[it.id] != null) f[it.id] = szManual[it.id];
+    // «A mi manera»: nada se mueve solo. Lo que el cliente no ajustó se queda en
+    // su tamaño de ahora (Estándar al entrar) SIN pasar a szManual: así, al
+    // volver a Modo IA, solo siguen clavados los que él tocó.
+    else if (modoPlato === 'manual') f[it.id] = szBase[it.id] ?? 1;
   });
   return f;
 }
@@ -712,7 +745,7 @@ function etiquetaTamano(k) {
 // el que de verdad limita el plato. Si los tres caben en el umbral, lo dice.
 function textoCercania(r) {
   if (!r) return { txt: '', cierra: false };
-  if (r.dentroDeUmbral) return { txt: 'Cierra tu meta', cierra: true };
+  if (r.dentroDeUmbral) return { txt: 'Con esto cierras tu meta', cierra: true };
   let k = 'prot', peor = -1;
   for (const m of ['prot', 'carb', 'gras']) {
     const d = Math.abs(r.desviacion[m]);
@@ -720,8 +753,9 @@ function textoCercania(r) {
   }
   const v = r.desviacion[k];
   const n = Math.abs(Math.round(v * 10) / 10);
-  // Lo que falta se dice en palabras; lo que sobra se queda con su "+" (sin regañar).
-  return { txt: v < 0 ? `Te faltan ${n} g de ${MACRO_CORTO[k]}` : `Te deja +${n} g ${MACRO_CORTO[k]}`, cierra: false };
+  // En condicional: es la cifra que marcará la barra SI se agrega esta tarjeta
+  // (mismo porcionado, mismo orden). En presente contradecía a la barra de arriba.
+  return { txt: `Con esto ${v < 0 ? 'faltarían' : 'sobrarían'} ${n} g de ${MACRO_CORTO[k]}`, cierra: false };
 }
 
 function totals() {
@@ -744,16 +778,22 @@ function updateGlobalTracker() {
   const pp=Math.min(100,Math.round(t.prot/(meta.prot||1)*100));
   const cp=Math.min(100,Math.round(t.carb/(meta.carb||1)*100));
   const gp=Math.min(100,Math.round(t.gras/(meta.gras||1)*100));
-  $('gt-kcal').textContent=`${t.kcal} / ${meta.kcal} kcal`;
+  // kcal derivadas 4/4/9, como el Diario y la meta (t.kcal, de etiqueta, va al QR).
+  $('gt-kcal').textContent=`${kcalDeMacros(t)} / ${meta.kcal} kcal`;
+  const total=lineasLocales().total, gt=$('gt-total');
+  gt.textContent='$'+total; gt.setAttribute('aria-label',`Total del plato: ${total} pesos`);
+  const v=itemsPlato().length?veredictoPlato(t,meta):{ok:false,texto:'Aún no hay nada en tu plato'};
+  const ver=$('veredicto'); ver.textContent=v.texto; ver.classList.toggle('ok',v.ok);
   $('gtv-p').textContent=`${t.prot}/${meta.prot}g`;
   $('gtv-c').textContent=`${t.carb}/${meta.carb}g`;
   $('gtv-g').textContent=`${t.gras}/${meta.gras}g`;
   const bp=$('gtb-p'),bc=$('gtb-c'),bg=$('gtb-g');
   // scaleX en vez de width: sin reflow y sin animar una dimensión (ver .bar-fill)
   bp.style.transform=`scaleX(${pp/100})`;bc.style.transform=`scaleX(${cp/100})`;bg.style.transform=`scaleX(${gp/100})`;
-  bp.className='bar-fill bp'+(t.prot>meta.prot?' bover':'');
-  bc.className='bar-fill bc'+(t.carb>meta.carb?' bover':'');
-  bg.className='bar-fill bg2'+(t.gras>meta.gras?' bover':'');
+  // La trama de exceso con el mismo ±UMBRAL_G del veredicto, del resumen y de Hoy.
+  bp.className='bar-fill bp'+(t.prot>meta.prot+UMBRAL_G?' bover':'');
+  bc.className='bar-fill bc'+(t.carb>meta.carb+UMBRAL_G?' bover':'');
+  bg.className='bar-fill bg2'+(t.gras>meta.gras+UMBRAL_G?' bover':'');
   $('global-tracker').classList.add('visible');
   renderPorque();
 }
@@ -773,17 +813,18 @@ function renderMeta() {
 }
 
 function renderSubNav() {
-  const dots = CATS_STEPS.map((c,i) => {
-    const done = i < platoCatIdx;
-    const active = i === platoCatIdx;
-    return `<div class="psn-dot${active?' psn-active':done?' psn-done':''}">${done?'✓':(i+1)}</div>`;
+  // ✓ solo si el paso tiene algo elegido; un paso ya pasado sin nada va «—».
+  const pasos = [...CATS_STEPS.map(c => ({ lbl: STEP_LABELS[c], hay: enCategoria(c) > 0 })),
+                 { lbl: 'Extras sugeridos', hay: extrasElegidos().length > 0 }];
+  const dots = pasos.map((p, i) => {
+    const active = i === platoCatIdx, saltado = !p.hay && i < platoCatIdx;
+    const estado = active ? '' : p.hay ? ', con algo elegido' : saltado ? ', sin elegir' : '';
+    return `<button type="button" class="psn-dot${active?' psn-active':p.hay?' psn-done':''}" onclick="irACat(${i})"
+      aria-label="Paso ${i+1}: ${p.lbl}${estado}"${active?' aria-current="step"':''}>${active?(i+1):p.hay?'✓':saltado?'—':(i+1)}</button>`;
   }).join('<div class="psn-line"></div>');
-  const extraActive = platoCatIdx === 4;
-  const extraDot = `<div class="psn-line"></div><div class="psn-dot${extraActive?' psn-active':''}">5</div>`;
-  const lbl = platoCatIdx < 4 ? STEP_LABELS[CATS_STEPS[platoCatIdx]] : 'Extras sugeridos';
   return `<div class="plato-subnav">
-    <div class="psn-steps">${dots}${extraDot}</div>
-    <div class="psn-lbl">${lbl}</div>
+    <div class="psn-steps">${dots}</div>
+    <div class="psn-lbl">${pasos[platoCatIdx].lbl}</div>
   </div>`;
 }
 
@@ -836,7 +877,9 @@ function renderCierre() {
   // Solo donde el inventario se queda corto de verdad, con al menos un módulo de
   // la categoría ya elegido y sitio para otro: si no, esto sería la carta otra vez.
   const nCat = enCategoria(cat);
-  if (cat !== 'carbohidrato' || !(selBase[cat] || []).length || nCat >= MAX_MODULOS_CAT) { wrap.innerHTML = ''; return; }
+  // En «A mi manera» no se propone: «+ Añadir» entraría en Estándar, no en el
+  // tamaño prometido. Y un «No, gracias» vale hasta la próxima consulta.
+  if (modoPlato === 'manual' || sinCierre || cat !== 'carbohidrato' || !(selBase[cat] || []).length || nCat >= MAX_MODULOS_CAT) { wrap.innerHTML = ''; return; }
 
   const candidatos = ING.filter(i => i.cat === 'carbohidrato' && !selExtra[i.id]);
   // `colocar`: el candidato se enumera donde quedará al pulsar "+ Añadir", para
@@ -866,12 +909,14 @@ function renderCierre() {
         <div class="sugg-why">${lbl} · ${p.g} g · aporta ${aportaG} g de ${MACRO_CORTO[p.macro]}. Te dejaría a ${quedaria} g de tu meta${p.dentroDeUmbral ? ', dentro del umbral' : ''}.</div>
         <div class="sugg-controls">
           <div class="sugg-price">${p.deltaPrecio >= 0 ? '+' : '−'}$${Math.abs(p.deltaPrecio)}</div>
+          <button type="button" class="btn-add on" onclick="descartarCierre()">No, gracias</button>
           <button class="btn-add off" onclick="event.stopPropagation();selBI('${p.it.id}','${p.it.cat}')">+ Añadir</button>
         </div>
       </div>
     </div>
   </div>`;
 }
+window.descartarCierre = function() { sinCierre = true; renderCierre(); };
 
 // ── GRASAS CUBIERTAS · el aviso del paso de grasa saludable ──────────────────
 // La grasa es el macro que se llena primero: salmón, tenderloin, camote y
@@ -902,8 +947,8 @@ function textosNudgeGrasa({ c, grasas }) {
   const fuentes = nombrarFuentes(c.fuentes);
   if (grasas.length) {
     return { estado: 'elegida',
-      titulo: 'Tus grasas ya estaban cubiertas',
-      texto: `Antes de este paso ya alcanzabas tu meta de grasas con ${fuentes}. Si quitas ${nombrarFuentes(grasas)}, tu plato vuelve a estar cubierto sin pagar de más.`,
+      titulo: 'Tus grasas ya están cubiertas',
+      texto: `Sin grasa extra ya alcanzas tu meta de grasas con ${fuentes}. Si quitas ${nombrarFuentes(grasas)}, tu plato sigue cubierto sin pagar de más.`,
       boton: 'Quitar y seguir sin grasa extra →', accion: 'quitarGrasasYSeguir()' };
   }
   if (c.estado === 'encima') {
@@ -969,14 +1014,23 @@ function estadoTarjeta(it, cat) {
   const r = isSel || tope ? ultimoPorc : hipotetico(it);
   const sz = esExtra ? (szExtra[it.id] ?? 1) : isSel ? (szBase[it.id] ?? 1) : (!tope && r ? r.tamanos[it.id] : 1);
   const m = mac(it, sz), pr = precio(it, sz);
-  const fit = esExtra ? { txt:'En tu plato como extra', cierra:false }
-            : tope    ? { txt:`Máximo ${MAX_MODULOS_CAT} por categoría`, cierra:false }
-            : isSel   ? { txt:'', cierra:false } : textoCercania(r);
-  return { isSel, esExtra, tope, sz, m, pr, fit };
+  const fit = esExtra ? { txt:'Elegido ✓ · en tu plato como extra', cierra:false }
+            : tope    ? { txt:`Ya elegiste ${MAX_MODULOS_CAT}: quita una para cambiar`, cierra:false }
+            : isSel   ? { txt:'Elegido ✓', cierra:false } : textoCercania(r);
+  // Sin elegir, el tamaño es una promesa («Al agregar: …»), no algo que ya esté
+  // en el plato: una tarjeta quitada seguía diciendo «2 porciones · 200 g».
+  const tam = `${isSel || tope ? '' : 'Al agregar: '}${etiquetaTamano(sz)} · ${m.g} g`;
+  return { isSel, esExtra, tope, sz, m, pr, fit, tam };
+}
+
+// «Recomendado»: el tamaño que resolvió el Modo IA. En «A mi manera» no hay
+// recomendación que marcar: Estándar es solo el punto de partida.
+function esRecomendado(id, k) {
+  return modoPlato === 'ia' && !!ultimoPorc && ultimoPorc.tamanos[id] === k && szManual[id] == null;
 }
 
 function tarjetaHTML(it, cat) {
-  const { isSel, esExtra, tope, sz, m, pr, fit } = estadoTarjeta(it, cat);
+  const { isSel, esExtra, tope, sz, m, pr, fit, tam } = estadoTarjeta(it, cat);
   const abierto = !!ajustando[it.id];
 
   // La tarjeta es un botón también para el teclado: Tab llega, Enter y Espacio
@@ -993,21 +1047,21 @@ function tarjetaHTML(it, cat) {
         <div class="i-price">$${pr} MXN</div>
         <div class="i-fit${fit.cierra?' cierra':''}">${fit.txt}</div>
         <div class="i-foot">
-          <div class="i-size-val">${etiquetaTamano(sz)} · ${m.g} g</div>
+          <div class="i-size-val">${tam}</div>
           <button type="button" class="btn-ajustar"${esExtra?' hidden':''} aria-expanded="${abierto}" aria-controls="pills-${it.id}"
             aria-label="Ajustar el tamaño de ${it.nombre}"
             onclick="event.stopPropagation();toggleAjuste('${it.id}')">Ajustar</button>
         </div>
         <div class="size-pills" id="pills-${it.id}" role="group" aria-label="Tamaño de ${it.nombre}">${tamanosPermitidos(it).map(k=>{
           const sv = SIZES.find(s=>s.k===k);
-          const esResuelto = ultimoPorc && ultimoPorc.tamanos[it.id] === sv.k && szManual[it.id] == null;
+          const esResuelto = esRecomendado(it.id, sv.k);
           // role="button" promete teclado: Enter y Espacio tienen que funcionar, o
           // el foco entra en un callejón sin salida (WCAG 2.1.1). aria-pressed dice
           // cuál está activo a quien no ve el relleno negro.
           return `<div class="sz-pill${sz===sv.k?' sz-on':''}${esResuelto?' sz-rec':''}" role="button" tabindex="0" data-k="${sv.k}"
             aria-pressed="${sz===sv.k}" aria-label="${sv.l}, ${mac(it,sv.k).g} gramos"
             onclick="event.stopPropagation();setSzB('${it.id}','${cat}',${sv.k})"
-            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();setSzB('${it.id}','${cat}',${sv.k});}">${sv.c||sv.l}${esResuelto?'<span class="rec-lbl">Resuelto</span>':''}</div>`;
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();setSzB('${it.id}','${cat}',${sv.k});}">${sv.c||sv.l}${esResuelto?'<span class="rec-lbl">Recomendado</span>':''}</div>`;
         }).join('')}</div>
       </div>
     </div>`;
@@ -1028,7 +1082,7 @@ function refrescarTarjetas() {
     const id = card.dataset.id;
     const it = ING.find(i => i.id === id);
     if (!it) return;
-    const { isSel, esExtra, tope, sz, m, pr, fit } = estadoTarjeta(it, cat);
+    const { isSel, esExtra, tope, sz, m, pr, fit, tam } = estadoTarjeta(it, cat);
 
     card.classList.toggle('sel', isSel);
     card.setAttribute('aria-pressed', String(isSel));
@@ -1037,7 +1091,7 @@ function refrescarTarjetas() {
     const btnA = card.querySelector('.btn-ajustar'); if (btnA) btnA.hidden = esExtra;
     card.classList.toggle('ajustando', !!ajustando[id]);
     setTexto(card.querySelector('.i-price'), `$${pr} MXN`);
-    setTexto(card.querySelector('.i-size-val'), `${etiquetaTamano(sz)} · ${m.g} g`, true);
+    setTexto(card.querySelector('.i-size-val'), tam, true);
     const elFit = card.querySelector('.i-fit');
     setTexto(elFit, fit.txt);
     if (elFit) elFit.classList.toggle('cierra', fit.cierra);
@@ -1046,12 +1100,12 @@ function refrescarTarjetas() {
     });
     card.querySelectorAll('.sz-pill').forEach(pill => {
       const k = Number(pill.dataset.k);
-      const esResuelto = ultimoPorc && ultimoPorc.tamanos[id] === k && szManual[id] == null;
+      const esResuelto = esRecomendado(id, k);
       pill.classList.toggle('sz-on', sz === k);
       pill.classList.toggle('sz-rec', esResuelto);
       pill.setAttribute('aria-pressed', String(sz === k));
       const lblRec = pill.querySelector('.rec-lbl');
-      if (esResuelto && !lblRec) pill.insertAdjacentHTML('beforeend', '<span class="rec-lbl">Resuelto</span>');
+      if (esResuelto && !lblRec) pill.insertAdjacentHTML('beforeend', '<span class="rec-lbl">Recomendado</span>');
       if (!esResuelto && lblRec) lblRec.remove();
     });
     const btn = card.querySelector('.btn-ajustar');
@@ -1112,6 +1166,12 @@ function verCategoria() {
   nav.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
+window.irACat = function(i) {
+  platoCatIdx = Math.max(0, Math.min(4, i));
+  olvidarPorque();
+  renderBase();
+  verCategoria();
+};
 window.nextCat = function() {
   platoCatIdx = Math.min(platoCatIdx + 1, 4);
   olvidarPorque();
@@ -1145,10 +1205,31 @@ window.selBI = function(id,cat) {
     delete szManual[id]; delete ajustando[id];
   } else {
     selBase[cat].push(id);
+    if (modoPlato === 'manual') ajustando[id] = true;
   }
   // El tamaño ya no se pregunta: se resuelve, para TODOS los módulos a la vez.
   recalcular();
   refrescarTarjetas();
+  if (ajustando[id]) verPastillas(id);
+};
+
+// V2 · las pastillas recién abiertas no se quedan bajo el pie flotante: el
+// scroll-padding-bottom del paso 2 (styles.css) ya reserva su altura.
+function verPastillas(id) {
+  $('pills-' + id)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+window.setModoPlato = function(m) {
+  modoPlato = m === 'manual' ? 'manual' : 'ia';
+  [['mp-ia', 'ia'], ['mp-manual', 'manual']].forEach(([idb, v]) => {
+    $(idb).classList.toggle('mt-active', v === modoPlato);
+    $(idb).setAttribute('aria-pressed', String(v === modoPlato));
+  });
+  // A mi manera: los tamaños a la vista. De vuelta en Modo IA, recalcular()
+  // suelta lo que el cliente no ajustó a mano y la línea de porqué lo cuenta.
+  if (modoPlato === 'manual') itemsElegidos().forEach(it => { ajustando[it.id] = true; });
+  recalcular();
+  renderBase();
 };
 
 // "Ajustar" — revelación progresiva. Quien no lo toque nunca sabrá que existe.
@@ -1160,6 +1241,7 @@ window.toggleAjuste = function(id){
   card.classList.toggle('ajustando', ajustando[id]);
   const btn = card.querySelector('.btn-ajustar');
   if(btn) btn.setAttribute('aria-expanded', String(!!ajustando[id]));
+  if (ajustando[id]) verPastillas(id);
 };
 
 // Fijar un tamaño a mano lo CLAVA: el porcionado deja de moverlo y optimiza el
@@ -1167,7 +1249,8 @@ window.toggleAjuste = function(id){
 // cuenta. Volver a tocar el tamaño resuelto devuelve el módulo al automático.
 window.setSzB = function(id,cat,k){
   if (selExtra[id]) return;              // un extra no se clava desde aquí
-  if(szManual[id] === k) delete szManual[id];
+  // En «A mi manera» no hay automático al que volver: el toque siempre clava.
+  if(modoPlato === 'ia' && szManual[id] === k) delete szManual[id];
   else szManual[id] = k;
   // Se le dice a recalcular() QUIÉN movió este tamaño, para que la línea de
   // porqué no se atribuya la acción del usuario.
@@ -1187,24 +1270,11 @@ function renderSugg() {
   const suggs=[];
   // Un extra cuenta para el tope de su categoría: si ya hay dos módulos, no se ofrece.
   const libre=cat=>enCategoria(cat)<MAX_MODULOS_CAT;
-  if(gP>8&&libre('proteina')){const b=ING.filter(i=>i.cat==='proteina'&&!(selBase.proteina||[]).includes(i.id)&&!selExtra[i.id]).sort((a,b2)=>b2.prot-a.prot)[0];if(b)suggs.push({it:b,why:`Faltan ~${gP}g de proteína para alcanzar tu meta.`,m:'Proteína'});}
-  if(gC>10&&libre('carbohidrato')){const b=ING.filter(i=>i.cat==='carbohidrato'&&!(selBase.carbohidrato||[]).includes(i.id)&&!selExtra[i.id]).sort((a,b2)=>b2.carb-a.carb)[0];if(b)suggs.push({it:b,why:`Faltan ~${gC}g de carbohidratos para energía sostenida.`,m:'Carbohidrato'});}
-  if(gG>5&&libre('grasa')){const b=ING.filter(i=>i.cat==='grasa'&&!(selBase.grasa||[]).includes(i.id)&&!selExtra[i.id]).sort((a,b2)=>b2.gras-a.gras)[0];if(b)suggs.push({it:b,why:`Faltan ~${gG}g de grasas saludables.`,m:'Grasa'});}
-  if(!suggs.length){
-    // El "✓" solo con el umbral OFICIAL de la app (±UMBRAL_G por macro, el
-    // mismo del tracker y el resumen) y mirando también los EXCESOS: afirmar
-    // "ya cubre tu meta" con la barra de carbos rayada arriba se contradecía.
-    const enMeta=Math.abs(gP)<=UMBRAL_G&&Math.abs(gC)<=UMBRAL_G&&Math.abs(gG)<=UMBRAL_G;
-    const exceso=[];
-    if(-gP>UMBRAL_G)exceso.push(`${Math.round(-gP)} g de proteína`);
-    if(-gC>UMBRAL_G)exceso.push(`${Math.round(-gC)} g de carbohidratos`);
-    if(-gG>UMBRAL_G)exceso.push(`${Math.round(-gG*10)/10} g de grasas`);
-    $('sugg-wrap').innerHTML=enMeta
-      ?`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-mark">✓</div><div class="sugg-ok-lbl">Tu plato ya cubre tu meta nutricional.</div></div></div>`
-      :`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-lbl" style="padding:1.25rem">${exceso.length?`Llevas ${exceso.join(' y ')} por encima de tu meta. Puedes ajustar tamaños en el paso anterior.`:'Tu plato está muy cerca de tu meta: revisa el detalle en el resumen.'}</div></div></div>`;
-    return;
-  }
-  let items='';
+  // El mejor candidato de la categoría que no esté en el plato ni descartado con «No, gracias».
+  const mejor=(cat,k)=>ING.filter(i=>i.cat===cat&&!(selBase[cat]||[]).includes(i.id)&&!selExtra[i.id]&&!extrasNo[i.id]).sort((a,b2)=>b2[k]-a[k])[0];
+  if(gP>8&&libre('proteina')){const b=mejor('proteina','prot');if(b)suggs.push({it:b,why:`Faltan ~${gP}g de proteína para alcanzar tu meta.`,m:'Proteína'});}
+  if(gC>10&&libre('carbohidrato')){const b=mejor('carbohidrato','carb');if(b)suggs.push({it:b,why:`Faltan ~${gC}g de carbohidratos para energía sostenida.`,m:'Carbohidrato'});}
+  if(gG>5&&libre('grasa')){const b=mejor('grasa','gras');if(b)suggs.push({it:b,why:`Faltan ~${gG}g de grasas saludables.`,m:'Grasa'});}
   // La tarjeta promete "para alcanzar tu meta": el tamaño que propone tiene
   // que ser el que mejor cierra el déficit de SU macro, no siempre Estándar
   // (con 84 g de carbos de menos, un camote Estándar dejaba 50/93 y la app
@@ -1217,26 +1287,49 @@ function renderSugg() {
       szExtra[s.it.id]=tamanosPermitidos(s.it).reduce((best,k)=>Math.abs(falta-mac(s.it,k)[mk])<Math.abs(falta-mac(s.it,best)[mk])?k:best,1);
     }
   });
-  suggs.slice(0,2).forEach(s=>{
-    const sz=szExtra[s.it.id]||1,isOn=!!selExtra[s.it.id];
-    const pr=precio(s.it,sz);
-    items+=`<div class="sugg-item">
-      <div class="sugg-thumb">${foto(s.it,'sugg-img')}</div>
+  // Una fila por extra. Las pastillas son las mismas de «Ajustar» (.sz-pill:
+  // 44 px, tres por fila): la rejilla de cuatro se cortaba a 390 px.
+  const fila=(it,tag,why,isOn)=>{
+    const sz=szExtra[it.id]||1;
+    return `<div class="sugg-item sugg-extra">
+      <div class="sugg-thumb">${foto(it,'sugg-img')}</div>
       <div class="sugg-main">
-        <div class="sugg-macro-tag">${s.m}</div>
-        <div class="sugg-name">${s.it.nombre}</div>
-        <div class="sugg-why">${s.why}</div>
-        <div class="sugg-controls">
-          <div class="sugg-sizes" role="group" aria-label="Tamaño de ${s.it.nombre}">${tamanosPermitidos(s.it).map(k=>{const sv=SIZES.find(x=>x.k===k);return `<div class="ss-pill${sz===k?' ss-on':''}" role="button" tabindex="0" aria-pressed="${sz===k}" aria-label="${sv.l}, ${mac(s.it,k).g} gramos" onclick="setSzE('${s.it.id}',${k})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setSzE('${s.it.id}',${k});}">${sv.c||sv.l}</div>`;}).join('')}</div>
-          <div class="sugg-price">$${pr}</div>
-          <button class="btn-add ${isOn?'on':'off'}" onclick="toggleE('${s.it.id}')">${isOn?'Quitar':'+ Agregar'}</button>
-        </div>
+        <div class="sugg-macro-tag">${tag}</div>
+        <div class="sugg-name">${it.nombre}</div>
+        <div class="sugg-why">${why}</div>
+      </div>
+      <div class="size-pills" role="group" aria-label="Tamaño de ${it.nombre}">${tamanosPermitidos(it).map(k=>{const sv=SIZES.find(x=>x.k===k);return `<div class="sz-pill${sz===k?' sz-on':''}" role="button" tabindex="0" aria-pressed="${sz===k}" aria-label="${sv.l}, ${mac(it,k).g} gramos" onclick="setSzE('${it.id}',${k})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setSzE('${it.id}',${k});}">${sv.c||sv.l}</div>`;}).join('')}</div>
+      <div class="sugg-controls">
+        <div class="sugg-price">$${precio(it,sz)}</div>
+        ${isOn?'':`<button type="button" class="btn-add on" aria-label="No, gracias: no agregar ${it.nombre}" onclick="descartarExtra('${it.id}')">No, gracias</button>`}
+        <button type="button" class="btn-add ${isOn?'on':'off'}" aria-label="${isOn?'Quitar':'Agregar'} ${it.nombre}" onclick="toggleE('${it.id}')">${isOn?'Quitar':'+ Agregar'}</button>
       </div>
     </div>`;
-  });
-  $('sugg-wrap').innerHTML=`<div class="sugg-box"><div class="sugg-hd"><span class="sugg-badge">Extras sugeridos</span><span class="sugg-desc">Para alcanzar tu meta de macros</span></div>${items}</div>`;
+  };
+  const caja=(badge,desc,filas)=>`<div class="sugg-box"><div class="sugg-hd"><span class="sugg-badge">${badge}</span><span class="sugg-desc">${desc}</span></div>${filas}</div>`;
+  // Lo ya agregado NO desaparece de su paso: queda arriba, con su tamaño y «Quitar».
+  const agregados=extrasElegidos();
+  let html=agregados.length?caja('Tus extras','Ya están en tu plato',agregados.map(it=>fila(it,'Agregado ✓',`${etq(szExtra[it.id]||1)} · ${mac(it,szExtra[it.id]||1).g} g`,true)).join('')):'';
+  if(suggs.length){
+    html+=caja('Extras sugeridos','Para alcanzar tu meta de macros',suggs.slice(0,2).map(s=>fila(s.it,s.m,s.why,false)).join(''));
+  } else {
+    // El "✓" solo con el umbral OFICIAL de la app (±UMBRAL_G por macro, el
+    // mismo del tracker y el resumen) y mirando también los EXCESOS: afirmar
+    // "ya cubre tu meta" con la barra de carbos rayada arriba se contradecía.
+    const enMeta=Math.abs(gP)<=UMBRAL_G&&Math.abs(gC)<=UMBRAL_G&&Math.abs(gG)<=UMBRAL_G;
+    const exceso=[];
+    if(-gP>UMBRAL_G)exceso.push(`${Math.round(-gP)} g de proteína`);
+    if(-gC>UMBRAL_G)exceso.push(`${Math.round(-gC)} g de carbohidratos`);
+    if(-gG>UMBRAL_G)exceso.push(`${Math.round(-gG*10)/10} g de grasas`);
+    html+=enMeta
+      ?`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-mark">✓</div><div class="sugg-ok-lbl">Tu plato ya cubre tu meta nutricional.</div></div></div>`
+      :`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-lbl" style="padding:1.25rem">${exceso.length?`Llevas ${exceso.join(' y ')} por encima de tu meta. Puedes ajustar tamaños en el paso anterior.`:'Tu plato está muy cerca de tu meta: revisa el detalle en el resumen.'}</div></div></div>`;
+  }
+  $('sugg-wrap').innerHTML=html;
 }
 
+// «No, gracias»: esa sugerencia no vuelve en esta consulta (puede salir la siguiente mejor).
+window.descartarExtra = function(id){ extrasNo[id]=true; delete szExtra[id]; renderSugg(); };
 window.setSzE = function(id,k){ szExtra[id]=k; recalcular([id]); renderSugg(); updateGlobalTracker(); };
 window.toggleE = function(id){
   if(selExtra[id]){ delete selExtra[id]; }
@@ -1536,18 +1629,21 @@ function dibujarQR() {
   catch (e) { el.innerHTML = '<div class="qr-fallo">QR no disponible</div>'; console.warn('QR:', e.message); }
 }
 
+// Aviso sobre el pie del paso 2; se borra solo.
+function avisoPlato(txt) {
+  const aviso = $('plato-aviso');
+  aviso.textContent = txt;
+  clearTimeout(aviso._t);
+  aviso._t = setTimeout(() => { aviso.textContent = ''; }, 5000);
+}
+
 window.goResumen = function() {
   if(!Object.keys(selBase).length){
     // Error EN la interfaz, nunca alert() (regla del proyecto). Si ni
     // siquiera hay perfil, la guarda de goStep ya acomoda el mensaje ahí.
     if (!(meta && typeof meta.kcal === 'number')) { goStep(2); return; }
     goStep(1);
-    const aviso = $('plato-aviso');
-    if (aviso) {
-      aviso.textContent = 'Elige al menos un módulo para ver tu resumen.';
-      clearTimeout(aviso._t);
-      aviso._t = setTimeout(() => { aviso.textContent = ''; }, 5000);
-    }
+    avisoPlato('Elige al menos un módulo para ver tu resumen.');
     return;
   }
   pintarResumen();
@@ -1560,20 +1656,16 @@ function pintarResumen() {
   // El resumen nunca lleva la línea de porqué: repintarlo estando ya en él (al
   // aceptar el cierre) también la limpia.
   olvidarPorque(); renderPorque();
-  let rows='',total=0,tP=0,tC=0,tG=0,tK=0;
-  CATS.forEach(cat=>{
-    (selBase[cat]||[]).forEach(id=>{
-      const it=ING.find(i=>i.id===id);const sz=szBase[id]||1,m=mac(it,sz),pr=precio(it,sz);
-      tP+=m.prot;tC+=m.carb;tG+=m.gras;tK+=m.kcal;total+=pr;
-      rows+=`<div class="res-item"><div class="res-left"><div class="res-thumb">${foto(it,'res-img')}</div><div><div class="res-name">${it.nombre}</div><div class="res-sub">${SIZES.find(s=>s.k===sz)?.l||'Estándar'} · ${m.g}g</div></div></div><div class="res-right"><div class="res-macs"><span class="res-mac" style="color:var(--green)">${m.prot}g P</span><span class="res-mac" style="color:var(--blue)">${m.carb}g C</span><span class="res-mac" style="color:var(--amber)">${m.gras}g G</span></div><div class="res-price">$${pr}</div></div></div>`;
-    });
-  });
-  Object.keys(selExtra).forEach(id=>{
-    const it=ING.find(i=>i.id===id);const sz=szExtra[id]||1,m=mac(it,sz),pr=precio(it,sz);
-    tP+=m.prot;tC+=m.carb;tG+=m.gras;tK+=m.kcal;total+=pr;
-    rows+=`<div class="res-item"><div class="res-left"><div class="res-thumb">${foto(it,'res-img')}</div><div><div class="res-extra-tag">Extra</div><div class="res-name">${it.nombre}</div><div class="res-sub">${SIZES.find(s=>s.k===sz)?.l||'Estándar'} · ${m.g}g</div></div></div><div class="res-right"><div class="res-macs"><span class="res-mac" style="color:var(--green)">${m.prot}g P</span><span class="res-mac" style="color:var(--blue)">${m.carb}g C</span><span class="res-mac" style="color:var(--amber)">${m.gras}g G</span></div><div class="res-price">$${pr}</div></div></div>`;
-  });
-  const dP=Math.round(tP)-meta.prot,dC=Math.round(tC)-meta.carb,dG=Math.round(tG-meta.gras),dK=Math.round(tK)-meta.kcal;
+  let rows='',total=0,tP=0,tC=0,tG=0;
+  const fila=(it,sz,esExtra)=>{
+    const m=mac(it,sz),pr=precio(it,sz);
+    tP+=m.prot;tC+=m.carb;tG+=m.gras;total+=pr;
+    rows+=`<div class="res-item"><div class="res-left"><div class="res-thumb">${foto(it,'res-img')}</div><div>${esExtra?'<div class="res-extra-tag">Extra</div>':''}<div class="res-name">${it.nombre}</div><div class="res-sub">${SIZES.find(s=>s.k===sz)?.l||'Estándar'} · ${m.g}g</div></div></div><div class="res-right"><div class="res-macs"><span class="res-mac" style="color:var(--green)">${m.prot}g P</span><span class="res-mac" style="color:var(--blue)">${m.carb}g C</span><span class="res-mac" style="color:var(--amber)">${m.gras}g G</span></div><div class="res-price">$${pr}</div><button type="button" class="res-quitar" aria-label="Quitar ${it.nombre} del plato" onclick="quitarDelResumen('${it.id}')">Quitar</button></div></div>`;
+  };
+  CATS.forEach(cat=>(selBase[cat]||[]).forEach(id=>fila(ING.find(i=>i.id===id),szBase[id]||1,false)));
+  Object.keys(selExtra).forEach(id=>fila(ING.find(i=>i.id===id),szExtra[id]||1,true));
+  // kcal derivadas 4/4/9 de los macros del plato: la cifra que verá en el Diario.
+  const dP=Math.round(tP)-meta.prot,dC=Math.round(tC)-meta.carb,dG=Math.round(tG-meta.gras),dK=kcalDeMacros(totals())-meta.kcal;
   // Umbrales coherentes entre sí: ±TOLG g por macro equivalen hasta 4·4+4·4+9·4 = 68 kcal.
   // Reduce (no elimina del todo) los casos de "En tu meta" ×3 con kcal en rojo: las kcal de
   // etiqueta de data.js no cumplen 4/4/9 exacto y en platos grandes pueden apilarse más allá de 68.
@@ -1607,12 +1699,43 @@ function pintarResumen() {
   // Un plato nuevo en el resumen rearma el botón del diario (vive fuera de
   // res-content a propósito: así no se repinta con cada respuesta de cocina).
   const bd = $('btn-diario-plato');
-  if (bd && clavePlato() !== platoEnDiario) { bd.textContent = '+ Añadir a mi diario'; bd.classList.remove('ok'); bd.disabled = false; delete bd.dataset.ok; }
+  if (bd && clavePlato() !== platoEnDiario) { bd.classList.remove('ok'); bd.disabled = false; delete bd.dataset.ok; }
+  pintarDiarioPlato();
   // Repintar el resumen estando ya en él (al aceptar el cierre) no debe
   // devolver al cliente al principio de la página.
   if (!$('sc2').classList.contains('active')) goStep(2);
   setTimeout(dibujarQR, 200);
 }
+
+// «Quitar» en una línea del resumen. Las demás líneas se CLAVAN antes (como al
+// aceptar el cierre): el cliente está viendo su plato final, y que al quitar
+// el guacamole le subiera el pollo y el total era justo la queja. Sin nada en
+// el plato no hay resumen: vuelve al paso 2.
+window.quitarDelResumen = function(id) {
+  const it = ING.find(i => i.id === id);
+  if (!it) return;
+  itemsPlato().forEach(x => { if (!selExtra[x.id] && szManual[x.id] == null) szManual[x.id] = szBase[x.id] ?? 1; });
+  if (selExtra[id]) { delete selExtra[id]; delete szExtra[id]; }
+  else if (selBase[it.cat]) {
+    selBase[it.cat] = selBase[it.cat].filter(x => x !== id);
+    if (!selBase[it.cat].length) delete selBase[it.cat];
+  }
+  delete szManual[id]; delete ajustando[id];
+  recalcular();
+  if (!itemsPlato().length) {
+    platoCatIdx = 0;
+    renderBase();
+    goStep(1);
+    avisoPlato('Tu plato quedó vacío: elige al menos un ingrediente.');
+    return;
+  }
+  renderBase();          // las tarjetas del paso 2 siguen en el DOM
+  pintarResumen();
+  confirmarConCocina();
+  // El foco no se pierde con el repintado: va a la lista ya actualizada.
+  const lista = document.querySelector('#res-content .res-wrap');
+  if (lista) { lista.tabIndex = -1; lista.focus({ preventScroll: true }); }
+};
 
 window.goStep = function(n) {
   // Sin meta calculada no hay plato que armar: saltar ahí por el stepper

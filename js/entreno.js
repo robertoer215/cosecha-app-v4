@@ -33,7 +33,7 @@
 
 import * as almacen from './almacen.js';
 import { construirMaestros, buscarMaestros, filtrosVacios, cuentaFiltros, marcarFiltro, quitarFiltro,
-         partesMarcadas, zonasParaAfinar, nombreParte, ZONAS, OPCIONES_FILTRO, NOMBRES_FILTRO } from './biblioteca.js';
+         partesMarcadas, zonasParaAfinar, nombreParte, nombreVariante, ZONAS, OPCIONES_FILTRO, NOMBRES_FILTRO } from './biblioteca.js';
 import { crearDescanso, formatear, pedirWakeLock, liberarWakeLock,
          prepararAudio, avisarFin, pedirPermisoAvisos, avisosPorPreguntar, programarAvisoNativo,
          vibrarSerie } from './temporizador.js';
@@ -377,6 +377,11 @@ export function heredarASiguiente(ej, j) {
   if (!sig.pesoKg) sig.pesoKg = hecha.pesoKg;
 }
 
+// ¿El ejercicio se carga con peso? (ficha del catálogo). Decide la pista de
+// «empieza ligero»: en peso corporal o estiramientos, 0 kg es lo normal.
+const CON_CARGA = new Set(['barra', 'barra Z', 'mancuernas', 'máquina', 'polea', 'kettlebell']);
+export const usaCarga = ficha => CON_CARGA.has(ficha?.equipo);
+
 // La técnica de una serie en palabras, para la línea naranja de «Ejercicios»:
 // «Rest-pause · 2 mini-series, 15 s entre ellas», «Drop set · 1 bajada del 20 %».
 export function resumenTecnica(s) {
@@ -423,6 +428,23 @@ export function descansoAnterior(sesiones, rutinaId) {
 export function rangoDescanso(dia) {
   const vals = (dia?.bloques || []).flat().map(b => b.descansoS).filter(v => Number.isFinite(v) && v > 0);
   return vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
+}
+
+// «6–7 ejercicios por día»: el rango real y no el promedio (PPL decía «6» y
+// traía días de 7). Con un solo día, «4 ejercicios» a secas.
+export function textoEjerciciosPorDia(dias) {
+  const ns = (dias || []).map(d => (d?.bloques || []).flat().length).filter(n => n > 0);
+  if (!ns.length) return '';
+  const min = Math.min(...ns), max = Math.max(...ns);
+  const cuantos = min === max ? `${max} ${max === 1 ? 'ejercicio' : 'ejercicios'}` : `${min}–${max} ejercicios`;
+  return ns.length > 1 ? `${cuantos} por día` : cuantos;
+}
+
+// Lo que pide la rutina de un ejercicio, sin ambigüedad: «3 series × 8–12 reps».
+export function textoPlanEjercicio(b) {
+  const n = sinCalentamientos(b?.series ?? 3, b?.plan ?? null).series;
+  const reps = b?.repsMax ? (b.repsMin && b.repsMin !== b.repsMax ? `${b.repsMin}–${b.repsMax}` : `${b.repsMax}`) : b?.repsMin ? `${b.repsMin}` : '';
+  return `${n} ${n === 1 ? 'serie' : 'series'}${reps ? ` × ${reps} reps` : ''}`;
 }
 
 // Ejercicio nuevo del editor: 3 series de 8–12, lo que piden la mayoría de
@@ -714,6 +736,7 @@ let inicioPendiente = null;  // { rutina, dia }: falta elegir el descanso antes 
 let rutinaAbiertaId = null;  // rutina recién guardada: su tarjeta se pinta abierta una vez
 let nivelAbierto = null;     // nivel de Rutinas COSECHA con su lista desplegada (o ninguno)
 let avisoRutina = '';        // "Rutina guardada" / "Cambios guardados" para lectores de pantalla
+let avisoInicio = '';        // aviso visible de un solo uso al volver al inicio («Sesión descartada»)
 let menuEjIdx = null;        // ejercicio del editor con su menú "⋯" abierto
 let asaLevantada = null;     // reordenar con teclado: { tipo: 'ej'|'grupo', idx, idxInicio, inicio, sucioAntes }
 let arrastrando = false;     // hay un arrastre con el dedo en curso (bloquea el scroll del navegador)
@@ -926,7 +949,7 @@ async function empezarDesdeRutina(rutina, dia, descansoS = null) {
       const f = porId.get(b.idEjercicio);
       const { series, plan } = sinCalentamientos(b.series ?? 3, b.plan ?? null);
       sesion.ejercicios.push(ejercicioDeSesion(
-        b.idEjercicio, f?.nombre ?? b.nombre ?? b.idEjercicio, descansoS ?? b.descansoS ?? 90, g, series, b.repsMin ?? null,
+        b.idEjercicio, b.nombre ?? f?.nombre ?? b.idEjercicio, descansoS ?? b.descansoS ?? 90, g, series, b.repsMin ?? null,
         b.repsMax ? { min: b.repsMin ?? b.repsMax, max: b.repsMax } : null, plan));
     }
   }
@@ -1040,7 +1063,32 @@ function descartarSesion() {
   descansoObj = null;
   liberarWakeLock();
   escribir(e => almacen.guardarSesionActiva(e, null));
+  avisoInicio = 'Sesión descartada';
   render();
+  anunciar('Sesión descartada.');
+}
+
+// Series palomeadas de una sesión (cualquier tipo): lo que se perdería al descartarla.
+export function seriesHechas(ses) {
+  return (ses?.ejercicios || []).reduce((a, e) => a + (e.series || []).filter(s => s?.hecha).length, 0);
+}
+
+// Descartar con series hechas pide un segundo paso EN la página (sin confirm()):
+// el deslizador se cambia por «Descartar N series · Sí, descartar / Cancelar».
+// Con 0 series no hay nada que perder y se descarta directo.
+function pedirDescartar(pista) {
+  const n = seriesHechas(sesion);
+  if (!n) { descartarSesion(); return; }
+  if (!pista.isConnected) return;
+  pista.outerHTML = `<div class="en-confirma" role="alertdialog" aria-labelledby="en-confirma-t">
+    <p class="en-confirma-t" id="en-confirma-t">Descartar ${n} ${n === 1 ? 'serie' : 'series'}</p>
+    <p class="en-confirma-s">Se borra esta sesión y no se puede recuperar.</p>
+    <div class="en-confirma-btns">
+      <button type="button" class="en-btn en-btn-ghost" data-acc="descartar-no">Cancelar</button>
+      <button type="button" class="en-btn en-confirma-si" data-acc="descartar-si">Sí, descartar</button>
+    </div>
+  </div>`;
+  ctx.raiz.querySelector('[data-acc="descartar-no"]')?.focus({ preventScroll: true });
 }
 
 // Sesión → rutina de un día, agrupando superseries en bloques. repsMin/Max
@@ -1347,7 +1395,14 @@ function pintarInicio(raiz) {
       ${['kg', 'lb'].map(u => `<button type="button" class="en-unidad-btn${unidadPeso() === u ? ' en-unidad-on' : ''}" aria-pressed="${unidadPeso() === u}" data-unidad="${u}">${u}</button>`).join('')}
     </div>` : ''}
     <p class="en-fuentes">Ejercicios: free-exercise-db (dominio público). Imágenes: COSECHA y free-exercise-db.</p>
+    ${avisoInicio ? `<div class="en-ed-deshacer en-aviso-inicio"><span>${esc(avisoInicio)}</span></div>` : ''}
   </div>`;
+  if (avisoInicio) {
+    // Mismo aviso oscuro que «Quitaste… · Deshacer» del editor; se va solo.
+    avisoInicio = '';
+    const aviso = raiz.querySelector('.en-aviso-inicio');
+    setTimeout(() => aviso.remove(), 4000);
+  }
   raiz.querySelector('.en-unidad')?.addEventListener('click', e => {
     const b = e.target.closest('[data-unidad]');
     if (!b) return;
@@ -1380,15 +1435,14 @@ function pintarPanelRutinas(panel) {
   const guardadas = estado.entreno.rutinas;
   const htmlRutina = (r, origen) => {
     const dias = Array.isArray(r.dias) ? r.dias : [];
-    const nEj = dias.reduce((a, d) => a + (d.bloques || []).reduce((b, bl) => b + bl.length, 0), 0);
     const nSuper = dias.reduce((a, d) => a + (d.bloques || []).filter(bl => bl.length > 1).length, 0);
     // Lo que decide un principiante: nivel y cuántos días; y ejercicios POR
     // DÍA (la suma de todos los días, "38 ejercicios", asustaba y engañaba).
-    const nDias = r.diasSemana || dias.length;
-    const porDia = dias.length ? Math.round(nEj / dias.length) : 0;
+    // «por semana» solo si la rutina lo trae: una rutina propia de un día
+    // decía «1 día por semana» sin que nadie lo hubiera elegido.
     const sub = [
-                 nDias ? `${nDias} ${nDias === 1 ? 'día' : 'días'} por semana` : null,
-                 porDia ? `${porDia} ejercicios por día` : null,
+                 r.diasSemana ? `${r.diasSemana} ${r.diasSemana === 1 ? 'día' : 'días'} por semana` : dias.length > 1 ? `${dias.length} días` : null,
+                 textoEjerciciosPorDia(dias) || null,
                  nSuper ? nSuper + (nSuper === 1 ? ' superserie' : ' superseries') : null,
                  // El objetivo del JSON es un slug estable ('recomposicion'):
                  // al usuario se le muestra con su tilde, nunca el slug crudo.
@@ -1405,9 +1459,23 @@ function pintarPanelRutinas(panel) {
         <span class="en-card-sub">${esc(sub)}</span>
       </summary>
       ${r.notas ? `<p class="en-rut-notas">${esc(r.notas)}</p>` : ''}
+      ${nSuper ? '<p class="en-rut-notas">Superserie (A1, A2…): dos ejercicios seguidos sin descanso; descansas al terminar la ronda.</p>' : ''}
       <div class="en-card-dias">
-        ${dias.map((d, i) => `<button type="button" class="en-btn en-btn-ghost" data-acc="rutina"
-          data-origen="${origen}" data-rid="${esc(r.id)}" data-dia="${i}">Empezar${dias.length > 1 ? ' · ' + esc(d.nombre) : ''}</button>`).join('')}
+        ${dias.map((d, i) => {
+          // Qué trae cada día, antes de empezarlo. El nombre sale del catálogo
+          // (las rutinas COSECHA solo traen el id): si aún no llegó, se rellena
+          // en su sitio al abrir la tarjeta.
+          let letra = 0;
+          const filas = (d.bloques || []).flatMap(bl => {
+            const sup = bl.length > 1 ? letraGrupo(letra++) : '';
+            return bl.map((b, k) => `<li>${sup ? `<span class="en-rut-ej-sup">${sup}${k + 1}</span>` : ''}<span class="en-rut-ej-n" data-ej-nombre="${esc(b.idEjercicio)}">${esc(b.nombre ?? porId.get(b.idEjercicio)?.nombre ?? '…')}</span><span class="en-rut-ej-p">${textoPlanEjercicio(b)}</span></li>`);
+          });
+          return `<div class="en-rut-dia">
+          ${dias.length > 1 ? `<div class="en-rut-dia-nom">${esc(d.nombre)}</div>` : ''}
+          <ol class="en-rut-ejs">${filas.join('')}</ol>
+          <button type="button" class="en-btn en-btn-ghost" data-acc="rutina"
+            data-origen="${origen}" data-rid="${esc(r.id)}" data-dia="${i}">Empezar ${dias.length > 1 ? '· ' + esc(d.nombre) : esc(r.nombre)}</button>
+        </div>`; }).join('')}
       </div>
       ${origen === 'mia' ? `<div class="en-rut-borrar">
         <button type="button" class="en-rut-editar" data-acc="editar-rutina" data-rid="${esc(r.id)}" aria-label="Editar ${esc(r.nombre)}">Editar</button>
@@ -1461,6 +1529,18 @@ function pintarPanelRutinas(panel) {
         ? '<p class="en-vacio">Aún no hay rutinas sugeridas. Crea la tuya con «Crear rutina».</p>'
         : '<p class="en-vacio">Cargando rutinas…</p>'}`;
   pintarNivel();
+  // Al abrir una tarjeta, los nombres que faltaban («…») se ponen en su sitio
+  // cuando llega el catálogo; si no llega, queda el id legible.
+  const nombrar = () => panel.querySelectorAll('[data-ej-nombre]').forEach(el => {
+    if (el.textContent !== '…') return;
+    const id = el.dataset.ejNombre;
+    const n = porId.get(id)?.nombre ?? (catEstado === 'fallo' ? id.replace(/_/g, ' ') : null);
+    if (n) el.textContent = n;
+  });
+  panel.addEventListener('toggle', e => {   // toggle no burbujea: se captura
+    if (e.target.open && e.target.classList.contains('en-rut')) cargarCatalogo().then(nombrar);
+  }, true);
+  if (rutinaAbiertaId) cargarCatalogo().then(nombrar);
   panel.addEventListener('click', e => {
     // La tarjeta recién guardada se abre una vez; cualquier toque la libera.
     rutinaAbiertaId = null;
@@ -2409,7 +2489,7 @@ function pintarBiblioteca(cont, destino) {
     const b = e.target.closest('[data-acc]');
     if (!b) return;
     const acc = b.dataset.acc;
-    if (acc === 'ej') elegirEjercicio(b.dataset.id, destino);
+    if (acc === 'ej') elegirEjercicio(b.dataset.id, destino, b.dataset.nombre);
     else if (acc === 'libre') elegirLibre(destino);
     else if (acc === 'reintentar-cat') {
       // A mano, sin esperar: la señal pudo volver hace un segundo.
@@ -2621,7 +2701,7 @@ function htmlGrupoVariantes(m, g, overlay) {
       ${g.nombre ? `<div class="en-var-lbl">${esc(g.nombre)}</div>` : ''}
       <div class="en-var-chips">${vs.map(v => `
         <button type="button" class="en-var" data-acc="ej" data-lugar="var" data-id="${esc(v.e.id)}"
-          aria-label="${esc(v.etiqueta)}, ${esc(contexto)}">${overlay ? SVG_SUMAR : ''}<span>${esc(v.etiqueta)}</span></button>`).join('')}
+          data-nombre="${esc(nombreVariante(m.nombre, g.nombre, v.etiqueta, v.e.nombre))}" aria-label="${esc(v.etiqueta)}, ${esc(contexto)}">${overlay ? SVG_SUMAR : ''}<span>${esc(v.etiqueta)}</span></button>`).join('')}
         ${corto ? `<button type="button" class="en-var en-var-mas" data-acc="var-mas" data-k="${esc(k)}">+${g.variantes.length - VARIANTES_VISIBLES} más</button>` : ''}
       </div>
     </div>`;
@@ -2659,6 +2739,10 @@ function actualizarBiblioteca(cont, destino) {
   if (est) {
     const n = res.reduce((s, r) => s + r.n, 0);
     est.textContent = (consultaBib.trim() || nf) ? (n ? textoEjercicios(n) : 'Sin resultados') : '';
+    // Dicho el aviso, se vacía: si se quedaba, «30 ejercicios» salía dos veces
+    // seguidas (este y el rótulo de la lista) al recorrer la pantalla.
+    clearTimeout(est._t);
+    est._t = setTimeout(() => { est.textContent = ''; }, 1500);
   }
 }
 
@@ -2668,13 +2752,15 @@ function htmlLibre(q) {
     Registrar «${esc(consultaBib.trim())}» como ejercicio libre</button>`;
 }
 
-function elegirEjercicio(id, destino) {
+// `nombre`: el de la variante tocada («Press de banca plano - Barra»); se
+// agrega con el nombre que se eligió, no con otro del catálogo.
+function elegirEjercicio(id, destino, nombre) {
   const f = porId.get(id);
   // La próxima vez que se abra la biblioteca empieza con el panel cerrado (los
   // filtros marcados siguen, visibles como etiquetas).
   panelFiltros = false;
-  if (destino === 'sesion') { consultaBib = ''; agregarEjercicioASesion(id, f?.nombre ?? id); return; }
-  if (destino === 'rutina') { consultaBib = ''; agregarEjercicioARutina(id, f?.nombre ?? id); return; }
+  if (destino === 'sesion') { consultaBib = ''; agregarEjercicioASesion(id, nombre ?? f?.nombre ?? id); return; }
+  if (destino === 'rutina') { consultaBib = ''; agregarEjercicioARutina(id, nombre ?? f?.nombre ?? id); return; }
   // Desde la Biblioteca se abre su FICHA (instrucciones, fotos, músculos): antes
   // tocar la fila arrancaba una sesión al instante, y las instrucciones
   // traducidas de 871 ejercicios no se veían en ninguna pantalla.
@@ -3123,7 +3209,7 @@ function tiempoFoco(ef) {
   return '0:00';
 }
 
-function empezarSerie() {
+function empezarSerie(enSilencio = false) {
   const sig = siguientePendiente(sesion.ejercicios);
   if (!sig) return;
   // Empezar durante el descanso lo corta en silencio: es una decisión, no un aviso.
@@ -3134,11 +3220,20 @@ function empezarSerie() {
     delete sesion.descanso;
   }
   sesion.serieEnCurso = { idx: sig.idx, serie: sig.serie, inicioMs: Date.now() };
+  prepararAudio();
+  if (enSilencio) return;   // «Serie hecha»: finDeSerie la cierra enseguida
   const ejS = sesion.ejercicios[sig.idx];
   anunciar(`Serie ${sig.serie + 1} de ${ejS.series.length} de ${ejS.nombre}, en curso.`);
-  prepararAudio();
   persistir();
   render();
+}
+
+// «Serie hecha» (un toque): la serie que toca queda hecha con el peso y las
+// reps que se ven, sin cronometrarla. Es empezarla y cerrarla de corrido, así
+// que rest-pause y drop set siguen su camino de siempre (siguienteParte).
+function serieHecha() {
+  empezarSerie(true);
+  finDeSerie(false);
 }
 
 
@@ -3147,9 +3242,12 @@ function leerFoco(serie) {
   const p = ctx.raiz.querySelector('.en-foco-in[data-campo="peso"]');
   if (r) { const v = parseInt(r.value, 10); serie.reps = Number.isFinite(v) && v > 0 ? v : 0; }
   if (p) { const v = parseFloat(p.value.replace(',', '.')); serie.pesoKg = aKg(Number.isFinite(v) && v > 0 ? v : 0, unidadPeso()); }
+  // El RIR solo se pinta en la parte principal: mini-series y bajadas no lo llevan.
+  const q = ctx.raiz.querySelector('.en-foco-in[data-campo="rir"]');
+  if (q) { const v = parseInt(q.value, 10); serie.rir = Number.isFinite(v) && v >= 0 ? Math.min(v, 9) : null; }
 }
 
-function finDeSerie() {
+function finDeSerie(cronometrada = true) {
   const c = serieEnCursoValida();
   if (!c) return;
   const ej = sesion.ejercicios[c.idx];
@@ -3159,7 +3257,7 @@ function finDeSerie() {
   // se corrige después en «Ejercicios».
   leerFoco(serie);
   // Cuánto duró la serie (su parte principal): dato barato para el historial.
-  serie.durS = Math.round((Date.now() - c.inicioMs) / 1000);
+  if (cronometrada) serie.durS = Math.round((Date.now() - c.inicioMs) / 1000);
   sesion.serieEnCurso = null;
   // Rest-pause y drop set: la serie no se cierra hasta hacer sus partes.
   const sp = siguienteParte({ ...serie, partes: [] });
@@ -3328,6 +3426,8 @@ function pintarVivo(raiz) {
       return;
     }
     if (acc === 'f-aj') { ajustarDescanso(+b.dataset.d); return; }
+    if (acc === 'f-saltar') { saltarDescanso(); return; }
+    if (acc === 'serie-hecha') { serieHecha(); return; }
     if (acc === 'editar') { vistaVivo = 'ejercicios'; render(); return; }
     if (acc === 'check') {
       alPalomear(+b.dataset.idx, +b.dataset.serie, b.closest('.en-fila'));
@@ -3450,11 +3550,12 @@ function htmlFoco(unidad) {
         <span class="en-foco-st"><b>${ref.serie + 1}/${ej.series.length}${T?.insignia ? ` <span class="en-tec"><span aria-hidden="true">${T.insignia}</span><span class="en-sr">${T.nombre}</span></span>`
           : conTecnicas ? ' <span class="en-tec en-tec-hueco" aria-hidden="true">W</span>' : ''}</b><small>Serie</small></span>
         ${borradorParte ? `
-        <label class="en-foco-st"><input class="en-foco-in" data-campo="reps" data-parte="1" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${Number(borradorParte.reps) || ''}" placeholder="0" aria-label="Repeticiones de la ${nParte}"><small>Reps</small></label>
         <label class="en-foco-st"><input class="en-foco-in" data-campo="peso" data-parte="1" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="decimal" value="${Number(borradorParte.pesoKg) > 0 ? fmtPeso(Number(borradorParte.pesoKg), unidad) : ''}" placeholder="0"
-          aria-label="Peso de la ${nParte} en ${unidad}${s.tipo === 'restpause' ? ', el mismo de la serie' : ''}"${s.tipo === 'restpause' ? ' readonly aria-readonly="true"' : ''}><small>${unidad}</small></label>` : `
+          aria-label="Peso de la ${nParte} en ${unidad}${s.tipo === 'restpause' ? ', el mismo de la serie' : ''}"${s.tipo === 'restpause' ? ' readonly aria-readonly="true"' : ''}><small>${unidad}</small></label>
+        <label class="en-foco-st"><input class="en-foco-in" data-campo="reps" data-parte="1" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${Number(borradorParte.reps) || ''}" placeholder="0" aria-label="Repeticiones de la ${nParte}"><small>Reps</small></label>` : `
+        <label class="en-foco-st"><input class="en-foco-in" data-campo="peso" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="decimal" value="${s.pesoKg ? fmtPeso(s.pesoKg, unidad) : ''}" placeholder="0" aria-label="Peso de la serie ${ref.serie + 1} en ${unidad}"><small>${unidad}</small></label>
         <label class="en-foco-st"><input class="en-foco-in" data-campo="reps" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${s.reps || ''}" placeholder="0" aria-label="Repeticiones de la serie ${ref.serie + 1}"><small>Reps</small></label>
-        <label class="en-foco-st"><input class="en-foco-in" data-campo="peso" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="decimal" value="${s.pesoKg ? fmtPeso(s.pesoKg, unidad) : ''}" placeholder="0" aria-label="Peso de la serie ${ref.serie + 1} en ${unidad}"><small>${unidad}</small></label>`}
+        <label class="en-foco-st"><input class="en-foco-in" data-campo="rir" data-idx="${ref.idx}" data-serie="${ref.serie}" inputmode="numeric" value="${s.rir ?? ''}" placeholder="·" aria-label="RIR de la serie ${ref.serie + 1}: repeticiones que te quedaban, opcional"><small>RIR</small></label>`}
       </div>
       ${conTecnicas ? `
       <p class="en-foco-tecnica">${esc(lineaTecnica)}</p>
@@ -3462,8 +3563,17 @@ function htmlFoco(unidad) {
       <div class="en-foco-salida-caja">
         <button type="button" class="en-foco-salida" data-acc="cerrar-tecnica"${borradorParte ? '' : ' hidden'}>Terminar la serie aquí</button>
       </div>` : ''}
-      ${ej.rango ? `<p class="en-foco-rango"${borradorParte ? ' aria-hidden="true" style="visibility:hidden"' : ''}>Objetivo de la rutina: ${ej.rango.min === ej.rango.max ? ej.rango.max : `${ej.rango.min}–${ej.rango.max}`} reps</p>` : ''}
+      <p class="en-foco-rango"${borradorParte ? ' aria-hidden="true" style="visibility:hidden"' : ''}>${[
+        ej.rango ? `Objetivo de la rutina: ${ej.rango.min === ej.rango.max ? ej.rango.max : `${ej.rango.min}–${ej.rango.max}`} reps` : '',
+        'RIR: repeticiones que te quedaban (opcional)',
+        // Sin peso anotado en un ejercicio con carga: por dónde empezar.
+        !(s.pesoKg > 0) && usaCarga(porId.get(ej.idEjercicio)) ? 'Empieza ligero: con la barra sola o el peso más bajo' : ''
+      ].filter(Boolean).join('<br>')}</p>
       <p class="en-foco-error" role="alert"></p>
+      <div class="en-foco-pie">
+        <button type="button" class="en-serie-btn" data-acc="serie" data-idx="${ref.idx}" aria-label="Añadir una serie a ${esc(ej.nombre)}">${SVG_SUMAR}<span>Serie</span></button>
+        ${ej.series.length > 1 ? `<button type="button" class="en-serie-btn en-serie-btn-menos" data-acc="menos-serie" data-idx="${ref.idx}" aria-label="Quitar la última serie de ${esc(ej.nombre)}">${SVG_RESTAR}<span>Serie</span></button>` : ''}
+      </div>
     </div>` : `<p class="en-vacio en-foco-fin">Hiciste todas las series. Termina la sesión para ver tu resumen, o agrega otro ejercicio.</p>`;
 
   const boton = ef.tipo === 'activo'
@@ -3476,6 +3586,11 @@ function htmlFoco(unidad) {
       ? `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="terminar">Terminar sesión</button>
          <button type="button" class="en-btn en-btn-ghost en-add-ej" data-acc="agregar">+ Agregar ejercicio</button>`
       : `<button type="button" id="en-foco-btn" class="en-btn en-btn-main en-foco-btn" data-acc="empezar-serie">Empezar serie</button>`;
+  // Un toque para quien no cronometra. Su hueco se reserva también con la
+  // serie en curso: aparecer o irse no mueve el deslizador de abajo.
+  const unToque = ef.tipo === 'fin' ? ''
+    : `<button type="button" class="en-btn en-btn-ghost en-foco-hecha" data-acc="serie-hecha"${['calentamiento', 'listo', 'descanso'].includes(ef.tipo) ? '' : ' hidden'}
+        aria-label="Serie hecha: la marca con el peso y las repeticiones de arriba, sin cronometrarla">Serie hecha</button>`;
 
   // Los ±15 van a la DERECHA del círculo (pedido de Roberto, 30-oct-2026):
   // debajo empujaban la tarjeta y el botón al entrar y salir del descanso.
@@ -3492,10 +3607,12 @@ function htmlFoco(unidad) {
       <div class="en-foco-aj"${ef.tipo === 'descanso' ? '' : ' hidden'}>
         <button type="button" class="en-d-aj" data-acc="f-aj" data-d="15" aria-label="Sumar 15 segundos de descanso">+15</button>
         <button type="button" class="en-d-aj" data-acc="f-aj" data-d="-15" aria-label="Quitar 15 segundos de descanso">−15</button>
+        <button type="button" class="en-d-aj" data-acc="f-saltar" aria-label="Saltar el descanso">Saltar</button>
       </div>
     </div>
     ${tarjeta}
     ${boton}
+    ${unToque}
     <span class="en-sr en-sr-descanso" aria-live="polite"></span>
     ${ef.tipo !== 'fin' ? `<div class="en-vivo-acciones">${htmlDesliza('terminar')}</div>` : ''}
   </div>`;
@@ -3597,7 +3714,7 @@ function htmlListaVivo(unidad) {
           return `
           <div class="en-fila${s.hecha ? ' en-hecha' : ''}${activa ? ' en-activa' : ''}${T?.insignia ? ' en-fila-con-tec' : ''}" data-serie="${j}">
             <span class="en-num">${j + 1}</span>
-            <span class="en-prev">${prev ? `${prev.reps}×${fmtPeso(prev.pesoKg, unidad)}` : '—'}</span>
+            <span class="en-prev">${prev ? esc(textoSerie(prev, unidad, false)) : '—'}</span>
             <input class="en-in en-in-peso" inputmode="decimal" value="${s.pesoKg ? fmtPeso(s.pesoKg, unidad) : ''}"
               aria-label="Peso de la serie ${j + 1} en ${unidad}">
             <input class="en-in en-in-reps" inputmode="numeric" value="${s.reps || ''}"
@@ -3631,10 +3748,14 @@ function htmlListaVivo(unidad) {
     while (fin + 1 < sesion.ejercicios.length && sesion.ejercicios[fin + 1].superGrupo === g) fin++;
     const dentro = [];
     for (let k = i; k <= fin; k++) dentro.push(htmlEjercicio(sesion.ejercicios[k], k));
-    trozos.push(`<div class="en-super"><div class="en-super-tag">Superserie</div>${dentro.join('')}</div>`);
+    trozos.push(`<div class="en-super"><div class="en-super-tag">Superserie</div><p class="en-ayuda-txt">Ejercicios seguidos, sin descanso entre ellos: descansas al terminar la ronda.</p>${dentro.join('')}</div>`);
     i = fin;
   }
   return `
+    ${trozos.length ? `<details class="en-ayuda">
+      <summary>¿Qué significan Previa y RIR?</summary>
+      <p><b>Previa:</b> lo que hiciste en esa serie la vez pasada. <b>RIR:</b> repeticiones que te quedaban al terminar (0 = no podías ni una más). Anotarlo es opcional.</p>
+    </details>` : ''}
     ${trozos.join('') || '<p class="en-vacio">Agrega tu primer ejercicio para empezar.</p>'}
     <button type="button" class="en-btn en-btn-ghost en-add-ej" data-acc="agregar">+ Agregar ejercicio</button>
     <div class="en-vivo-acciones">
@@ -3670,14 +3791,14 @@ const SVG_DESLIZA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 function htmlDesliza(que = 'descartar') {
   const verbo = que === 'terminar' ? 'Terminar' : 'Descartar';
   return `<div class="en-desliza en-desliza-${que}" data-que="${que}">
-    <span class="en-desliza-txt" aria-live="polite">Desliza para ${verbo.toLowerCase()}</span>
+    <span class="en-desliza-txt" aria-live="polite">Desliza para ${que === 'terminar' ? 'terminar el entreno' : 'descartar'}</span>
     <button type="button" class="en-desliza-perilla" aria-label="${verbo} sesión: desliza a la derecha, o pulsa Enter dos veces">${SVG_DESLIZA}</button>
   </div>`;
 }
 
 if (typeof document !== 'undefined') {
   let arrastre = null;   // { pista, x0, x, max }
-  const cumplir = pista => { if (sesion) (pista.dataset.que === 'terminar' ? terminarSesion : descartarSesion)(); };
+  const cumplir = pista => { if (sesion) (pista.dataset.que === 'terminar' ? terminarSesion : pedirDescartar)(pista); };
   const poner = (pista, x, max) => {
     pista.style.setProperty('--x', `${x}px`);
     pista.style.setProperty('--p', max > 0 ? x / max : 0);
@@ -3809,6 +3930,10 @@ function pintarResumen(raiz, ses, { editable }) {
   const min = Math.max(1, Math.round(((ses.finMs ?? Date.now()) - ses.inicioMs) / 60000));
   const nSeries = (ses.ejercicios || []).reduce((a, e) => a + (e.series || []).filter(s => s.hecha && !esCalentamiento(s)).length, 0);
   const vol = volumenSesion(ses);
+  // Terminar sin ninguna serie hecha no es una «sesión completa»: lo normal
+  // ahí es descartarla (o volver), no guardarla.
+  const vacia = editable && seriesHechas(ses) === 0;
+  const conRir = (ses.ejercicios || []).some(e => (e.series || []).some(s => s.hecha && Number.isFinite(s.rir)));
 
   const grupos = Object.entries(seriesPorGrupo(ses, porId)).sort((a, b) => b[1] - a[1]);
   const maxG = grupos.length ? grupos[0][1] : 1;
@@ -3843,15 +3968,18 @@ function pintarResumen(raiz, ses, { editable }) {
       // (un toque de más no obliga a guardar) o descartarla con doble toque.
       ? `<button type="button" class="en-volver" data-acc="reanudar">${SVG_VOLVER}<span>Volver a la sesión</span></button>`
       : `<button type="button" class="en-volver" data-acc="cerrar">${SVG_VOLVER}<span>Historial</span></button>`}
-    <div class="en-ey">${editable ? 'Sesión completa' : 'Sesión del historial'}</div>
+    <div class="en-ey">${vacia ? 'Sesión sin series' : editable ? 'Sesión completa' : 'Sesión del historial'}</div>
     <h2 class="en-titulo">${esc(nombreSesion(ses))}</h2>
     <p class="en-sub">${esc(fechaCorta(ses.inicioMs))}</p>
+    ${vacia ? `<p class="en-vacio">No marcaste ninguna serie. Vuelve a la sesión para seguir, o descártala.</p>
+    <div class="en-vivo-acciones">${htmlDesliza()}</div>` : ''}
 
     <div class="en-stats">
       <div class="en-stat"><span class="en-stat-val">${min}</span><span class="en-stat-lbl">min</span></div>
       <div class="en-stat"><span class="en-stat-val">${nSeries}</span><span class="en-stat-lbl">${nSeries === 1 ? 'serie' : 'series'}</span></div>
       <div class="en-stat"><span class="en-stat-val">${vol > 0 ? fmtPeso(vol, unidad) : '—'}</span><span class="en-stat-lbl">${vol > 0 ? unidad + ' de volumen' : 'peso corporal'}</span></div>
     </div>
+    ${vol > 0 ? `<p class="en-ayuda-txt">Volumen: ${unidad === 'lb' ? 'libras movidas' : 'kilos movidos'} en total (peso × repeticiones de cada serie).</p>` : ''}
 
     ${grupos.length ? `<div class="en-sec-lbl">Series por grupo muscular</div>
     ${grupos.map(([g, n]) => `
@@ -3862,6 +3990,7 @@ function pintarResumen(raiz, ses, { editable }) {
       </div>`).join('')}` : ''}
 
     ${records.length ? `<div class="en-sec-lbl">1RM estimado</div>
+    <p class="en-ayuda-txt">Lo máximo que podrías levantar una vez, calculado con tu mejor serie.</p>
     ${records.map(r => `
       <div class="en-rec-fila">
         <span class="en-rec-nombre">${esc(r.nombre)}</span>
@@ -3870,6 +3999,7 @@ function pintarResumen(raiz, ses, { editable }) {
       </div>`).join('')}` : ''}
 
     <div class="en-sec-lbl">Series</div>
+    ${conRir ? '<p class="en-ayuda-txt">RIR: repeticiones que te quedaban al terminar la serie.</p>' : ''}
     ${(ses.ejercicios || []).map(ej => `
       <div class="en-res-ej">
         <span class="en-res-ej-nombre">${esc(ej.nombre)}</span>
@@ -3888,8 +4018,8 @@ function pintarResumen(raiz, ses, { editable }) {
         <button type="button" class="en-btn en-btn-ghost" data-acc="rutina-ok">Guardar</button>
       </div>
     </div>
-    <div class="en-guardar-pie"><button type="button" class="en-btn en-btn-main en-guardar" data-acc="guardar">Guardar sesión</button></div>
-    <div class="en-vivo-acciones">${htmlDesliza()}</div>`
+    <div class="en-guardar-pie"><button type="button" class="en-btn ${vacia ? 'en-btn-ghost' : 'en-btn-main'} en-guardar" data-acc="guardar">${vacia ? 'Guardar de todos modos' : 'Guardar sesión'}</button></div>
+    ${vacia ? '' : `<div class="en-vivo-acciones">${htmlDesliza()}</div>`}`
     : `${ses.notas ? `<div class="en-sec-lbl">Notas</div><p class="en-notas-ro">${esc(ses.notas)}</p>` : ''}
        <div class="en-vivo-acciones"><button type="button" class="en-peligro" data-acc="borrar-sesion">Borrar del historial</button></div>`}
     <p class="en-aviso-storage" hidden>No se pudo guardar en este dispositivo. Exporta un respaldo desde Diario antes de cerrar.</p>
@@ -3916,6 +4046,8 @@ function pintarResumen(raiz, ses, { editable }) {
       render();
     }
     else if (acc === 'guardar') guardarSesionFinal();
+    else if (acc === 'descartar-si') descartarSesion();
+    else if (acc === 'descartar-no') render();
     else if (acc === 'como-rutina') {
       const form = raiz.querySelector('.en-rutina-form');
       form.hidden = false;

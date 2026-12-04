@@ -13,7 +13,8 @@ import { epley1RM, volumenSesion, seriesPorGrupo, ultimaVez,
          letraGrupo, tramos, puedeUnir, unirConSiguiente, separarDeSiguiente, moverTramo, pasoEjercicio,
          TECNICAS, limpiarTecnica, normalizarPlan, planEsNormal, repsDeSerie, volumenDeSerie, pesoBajada,
          siguienteParte, textoSerie, planDesdeSeries, sinCalentamientos, resumenTecnica, tecnicaDe, previasPorSerie,
-         rutinasPorNivel, NIVELES } from '../js/entreno.js';
+         rutinasPorNivel, NIVELES, heredarASiguiente, usaCarga, seriesHechas,
+         textoEjerciciosPorDia, textoPlanEjercicio } from '../js/entreno.js';
 import { migrar, importarJSON } from '../js/almacen.js';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -336,7 +337,7 @@ test('etiquetaDescanso: minutos y segundos legibles', () => {
   assert.equal(etiquetaDescanso(90), '1 min 30 s');
   assert.equal(etiquetaDescanso(180), '3 min');
   assert.equal(etiquetaDescanso(0), '—');
-  assert.deepEqual(OPCIONES_DESCANSO, [60, 90, 120, 180]);
+  assert.deepEqual(OPCIONES_DESCANSO, [60, 90, 120, 180, 240, 300]);   // 4 y 5 min: fuerza máxima
 });
 
 test('descansoAnterior: el de la última sesión de esa rutina; «rutina» si variaba; null si no hay', () => {
@@ -651,10 +652,72 @@ test('siguienteParte: rest-pause pide micro-descanso por mini-serie; drop, sus b
 });
 
 test('textoSerie: formato del resumen y del historial', () => {
-  assert.equal(textoSerie({ reps: 8, pesoKg: 60, tipo: 'restpause', partes: [{ reps: 3 }, { reps: 2 }] }), '8×60 + 3 + 2 RP');
-  assert.equal(textoSerie({ reps: 10, pesoKg: 60, tipo: 'drop', partes: [{ reps: 8, pesoKg: 47.5 }] }), '10×60 + 8×47.5 D');
-  assert.equal(textoSerie({ reps: 12, pesoKg: 20, tipo: 'calentamiento' }), '12×20 W');
-  assert.equal(textoSerie({ reps: 15, pesoKg: 0 }), '15 reps');
+  // Peso primero y con unidad: «12×10» se leía como «12 series de 10».
+  assert.equal(textoSerie({ reps: 12, pesoKg: 10 }), '10 kg × 12');
+  assert.equal(textoSerie({ reps: 7, pesoKg: 60, tipo: 'restpause', partes: [{ reps: 3 }, { reps: 2 }] }), '60 kg × 7 + 3 + 2 RP');
+  assert.equal(textoSerie({ reps: 10, pesoKg: 60, tipo: 'drop', partes: [{ reps: 8, pesoKg: 47.5 }] }), '60 kg × 10 + 47.5 kg × 8 D');
+  assert.equal(textoSerie({ reps: 12, pesoKg: 20, tipo: 'calentamiento' }), '20 kg × 12 W');
+  assert.equal(textoSerie({ reps: 12, pesoKg: 0 }), '12 reps');
+  assert.equal(textoSerie({ reps: 8, pesoKg: 45.359237 }, 'lb'), '100 lb × 8');   // la unidad activa
+});
+
+test('textoSerie: el RIR anotado se ve; sin anotar no aparece', () => {
+  assert.equal(textoSerie({ reps: 8, pesoKg: 80, rir: 2 }), '80 kg × 8 (RIR 2)');
+  assert.equal(textoSerie({ reps: 8, pesoKg: 80, rir: 0 }), '80 kg × 8 (RIR 0)');
+  assert.equal(textoSerie({ reps: 8, pesoKg: 80, rir: null }), '80 kg × 8');
+  assert.equal(textoSerie({ reps: 7, pesoKg: 60, rir: 1, tipo: 'restpause', partes: [{ reps: 3 }] }), '60 kg × 7 + 3 RP (RIR 1)');
+});
+
+test('heredarASiguiente: las reps hechas pasan a la serie siguiente igual que el peso', () => {
+  const s = (reps, pesoKg, extra = {}) => ({ reps, pesoKg, rir: null, hecha: false, tsHecha: null, ...extra });
+  // Rutina con rango 6–8: todas las series nacen con 6. Hizo 8×80 → la 2 dice 8×80, no 6.
+  const ej = { rango: { min: 6, max: 8 }, series: [s(8, 80, { hecha: true }), s(6, 0), s(6, 0)] };
+  heredarASiguiente(ej, 0);
+  assert.deepEqual([ej.series[1].reps, ej.series[1].pesoKg], [8, 80]);
+  assert.equal(ej.series[2].reps, 6);                       // solo la siguiente; la 3 espera a la 2
+  // Lo que ya se había anotado a mano en la siguiente (≠ mínimo del rango) se respeta.
+  const b = { rango: { min: 10, max: 12 }, series: [s(12, 20, { hecha: true }), s(11, 22.5)] };
+  heredarASiguiente(b, 0);
+  assert.deepEqual([b.series[1].reps, b.series[1].pesoKg], [11, 22.5]);
+  // Sin reps anotadas (son opcionales) no se borra el objetivo de la siguiente.
+  const c = { rango: { min: 10, max: 12 }, series: [s(0, 20, { hecha: true }), s(10, 0)] };
+  heredarASiguiente(c, 0);
+  assert.deepEqual([c.series[1].reps, c.series[1].pesoKg], [10, 20]);
+  // Sesión libre (sin rango): en blanco hereda, con valor no se pisa.
+  const d = { series: [s(9, 50, { hecha: true }), s(0, 0)] };
+  heredarASiguiente(d, 0);
+  assert.deepEqual([d.series[1].reps, d.series[1].pesoKg], [9, 50]);
+  // Una serie ya hecha no se toca, y de un calentamiento de antes no se hereda.
+  const e = { rango: { min: 6, max: 8 }, series: [s(8, 80, { hecha: true }), s(6, 70, { hecha: true })] };
+  heredarASiguiente(e, 0);
+  assert.equal(e.series[1].reps, 6);
+  const w = { series: [s(12, 20, { hecha: true, tipo: 'calentamiento' }), s(0, 0)] };
+  heredarASiguiente(w, 0);
+  assert.deepEqual([w.series[1].reps, w.series[1].pesoKg], [0, 0]);
+});
+
+test('tarjeta de rutina: ejercicios por día con su rango real y series × reps', () => {
+  const dia = (...ns) => ({ bloques: ns.map(n => Array.from({ length: n }, () => ({}))) });
+  assert.equal(textoEjerciciosPorDia([dia(1, 1, 2, 1, 1, 1), dia(1, 1, 1, 1, 1, 1)]), '6–7 ejercicios por día');   // no el promedio
+  assert.equal(textoEjerciciosPorDia([dia(1, 1), dia(2)]), '2 ejercicios por día');
+  assert.equal(textoEjerciciosPorDia([dia(1, 1, 1, 1)]), '4 ejercicios');          // un solo día: sin «por día»
+  assert.equal(textoEjerciciosPorDia([dia(1)]), '1 ejercicio');
+  assert.equal(textoEjerciciosPorDia([]), '');
+  assert.equal(textoPlanEjercicio({ series: 3, repsMin: 8, repsMax: 12 }), '3 series × 8–12 reps');
+  assert.equal(textoPlanEjercicio({ series: 5, repsMin: 5, repsMax: 5 }), '5 series × 5 reps');
+  assert.equal(textoPlanEjercicio({ series: 1, repsMin: null, repsMax: null }), '1 serie');
+  // Las W de las rutinas de antes no cuentan como serie.
+  assert.equal(textoPlanEjercicio({ series: 4, repsMin: 6, repsMax: 8, plan: [{ tipo: 'calentamiento' }, {}, {}, {}] }), '3 series × 6–8 reps');
+});
+
+test('usaCarga y seriesHechas: la pista de «empieza ligero» y lo que se pierde al descartar', () => {
+  assert.equal(usaCarga({ equipo: 'barra' }), true);
+  assert.equal(usaCarga({ equipo: 'máquina' }), true);
+  assert.equal(usaCarga({ equipo: 'peso corporal' }), false);
+  assert.equal(usaCarga(undefined), false);                 // ejercicio libre o catálogo sin cargar
+  assert.equal(seriesHechas({ ejercicios: [{ series: [{ hecha: true }, { hecha: false }] }, { series: [{ hecha: true, tipo: 'restpause' }] }] }), 2);
+  assert.equal(seriesHechas({ ejercicios: [{ series: [{ hecha: false }] }] }), 0);
+  assert.equal(seriesHechas(null), 0);
 });
 
 test('planDesdeSeries y la ida y vuelta editor → rutina conservan el plan', () => {
@@ -700,7 +763,7 @@ test('previasPorSerie: W con W y trabajo con trabajo, aunque cambie el calentami
 test('rest-pause: la mini-serie usa el peso de la serie aunque se corrija después', () => {
   const s = { reps: 8, pesoKg: 80, tipo: 'restpause', partes: [{ reps: 3 }] };
   assert.equal(volumenDeSerie(s), 11 * 80);
-  assert.equal(textoSerie(s), '8×80 + 3 RP');
+  assert.equal(textoSerie(s), '80 kg × 8 + 3 RP');
 });
 
 test('almacén: las partes sin peso se quedan sin peso; las partes de una serie sin técnica se quitan', () => {
@@ -732,8 +795,8 @@ test('almacén: el estado vivo de un respaldo manipulado no cuela texto (parte e
 
 test('textoSerie sin insignia conserva los pesos de las bajadas', () => {
   const d = { reps: 10, pesoKg: 60, tipo: 'drop', partes: [{ reps: 8, pesoKg: 47.5 }] };
-  assert.equal(textoSerie(d, 'kg', false), '10×60 + 8×47.5');
-  assert.equal(textoSerie(d), '10×60 + 8×47.5 D');
+  assert.equal(textoSerie(d, 'kg', false), '60 kg × 10 + 47.5 kg × 8');
+  assert.equal(textoSerie(d), '60 kg × 10 + 47.5 kg × 8 D');
 });
 
 test('una W de una sesión de antes se sigue marcando y explicando', () => {

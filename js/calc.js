@@ -135,7 +135,8 @@ export function kcalDeMacros(m) {
 
 // El plato en una frase, sin números, con el mismo ±UMBRAL_G del resumen.
 export function veredictoPlato(macros, meta) {
-  const NOMBRE = { prot: 'proteína', carb: 'carbohidratos', gras: 'grasas' };
+  // «carbos», como la barra: la frase más larga cabe en una línea a 390 px.
+  const NOMBRE = { prot: 'proteína', carb: 'carbos', gras: 'grasas' };
   const faltan = [], sobran = [];
   for (const k of ['prot', 'carb', 'gras']) {
     const d = Math.round(macros[k] - meta[k]);
@@ -145,7 +146,7 @@ export function veredictoPlato(macros, meta) {
   if (!faltan.length && !sobran.length) return { ok: true, texto: 'Tu plato está balanceado ✓' };
   const lista = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
   const partes = [];
-  // «Le falta proteína», pero «Le faltan carbohidratos» y «Le faltan proteína y grasas».
+  // «Le falta proteína», pero «Le faltan carbos» y «Le faltan proteína y grasas».
   if (faltan.length) partes.push(`${faltan.length > 1 || faltan[0] !== NOMBRE.prot ? 'Le faltan' : 'Le falta'} ${lista(faltan)}`);
   if (sobran.length) partes.push(`${partes.length ? 'vas' : 'Vas'} pasado de ${lista(sobran)}`);
   return { ok: false, texto: partes.join(' y ') };

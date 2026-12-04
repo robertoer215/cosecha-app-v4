@@ -723,3 +723,40 @@ body:has(#vista-entrenar:not([hidden]) .en-vivo .en-descanso:not([hidden])) .en-
 @media (prefers-reduced-motion:reduce){.en-desliza-txt{animation:none}.en-desliza-perilla{transition:none}}
 .en-vivo-acciones:has(.en-desliza){justify-self:stretch}
 .en-desliza-terminar{margin-top:10px}
+
+/* ── Early adopters (4-dic-2026) ─────────────────────────────────────────────
+   Foco: Kg · Reps · RIR en el mismo orden que «Ejercicios». Cuatro columnas
+   fijas: en una mini-serie la cuarta queda vacía y nada cambia de ancho. */
+.en-foco-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.en-foco-in{font-size:20px}
+.en-foco-rango{line-height:1.6}
+/* «Saltar» va bajo los ±15: tres botones de 48 px con 8 de separación miden
+   160, lo que mide el círculo más chico; así el círculo no se mueve. */
+.en-foco-aj{gap:8px}
+.en-foco-pie{display:flex;justify-content:center;gap:8px;padding:0 12px 12px}
+.en-foco-hecha{width:100%}
+.en-foco-hecha[hidden]{display:block;visibility:hidden}
+/* Jerga explicada: una línea bajo el dato, o un «¿Qué significa…?» plegado. */
+.en-ayuda-txt{margin:4px 0 10px;font-size:12px;line-height:1.5;color:var(--muted-ink)}
+.en-ayuda summary{display:flex;align-items:center;min-height:44px;font-size:12px;color:var(--muted-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
+.en-ayuda summary::-webkit-details-marker{display:none}
+.en-ayuda summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.en-ayuda p{margin:0 0 12px;font-size:12px;line-height:1.5;color:var(--muted-ink)}
+@media (max-width:359px){.en-prev{white-space:normal}}
+/* Tarjeta de rutina abierta: qué trae cada día, antes de su «Empezar». */
+.en-rut-dia{flex:1 1 100%;min-width:0}
+.en-rut-dia + .en-rut-dia{padding-top:12px;border-top:1px solid var(--border)}
+.en-rut-dia-nom{margin-bottom:2px;font-size:13px;font-weight:600;color:var(--text)}
+.en-rut-ejs{list-style:none;margin:0 0 10px;padding:0}
+.en-rut-ejs li{display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;line-height:1.4;color:var(--text)}
+.en-rut-ej-n{flex:1;min-width:0}
+.en-rut-ej-p{flex-shrink:0;color:var(--muted-ink);font-variant-numeric:tabular-nums}
+.en-rut-ej-sup{flex-shrink:0;font-family:var(--mono);font-weight:700;color:var(--accent-deep)}
+/* Descartar con series hechas: segundo paso en la página, en el sitio del deslizador. */
+.en-confirma{justify-self:stretch;width:100%;max-width:340px;margin:44px auto 0;padding:14px 16px;border:1px solid var(--danger);border-radius:var(--r-md);background:var(--bg);text-align:center}
+.en-confirma-t{margin:0;font-size:15px;font-weight:600;color:var(--text)}
+.en-confirma-s{margin:4px 0 12px;font-size:12px;line-height:1.5;color:var(--muted-ink)}
+.en-confirma-btns{display:flex;gap:8px}
+.en-confirma-btns .en-btn{flex:1;padding-left:12px;padding-right:12px}
+.en-confirma-si{background:var(--danger);color:#fff}
+.en-aviso-inicio{min-height:48px;padding-right:16px}

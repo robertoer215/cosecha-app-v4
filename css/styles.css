@@ -1113,3 +1113,52 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
    4,4:1 sobre el crema y baja a 3,1:1 sobre el vidrio. Con --muted-ink pasa AA en
    los dos (7,6 y 5,4). opacity:1 porque Firefox lo atenúa por su cuenta. */
 ::placeholder{color:var(--muted-ink);opacity:1}
+
+/* ═══ EARLY ADOPTERS (4-dic-2026) · Pedir y perfil ══════════════════════════
+   Solo tokens existentes; nada anima width ni height. */
+/* C4 · el control de modo lleva su explicación pegada debajo. */
+.modo-plato{margin-bottom:10px}
+/* C34 · el plato en una frase. Altura reservada: la barra fija no salta. */
+.veredicto{font-family:var(--sans);font-size:13px;font-weight:500;line-height:18px;min-height:18px;margin-top:8px;color:var(--text)}
+.veredicto.ok{color:var(--green)}
+/* C23 · los sub-pasos son botones: círculo de 32 con 6 px de aire tocable por
+   lado (44) y raya de 16, así dos áreas vecinas no se pisan. */
+.psn-dot{position:relative;width:32px;height:32px;padding:0;font-size:13px;cursor:pointer;-webkit-appearance:none;appearance:none}
+.psn-dot::after{content:'';position:absolute;inset:-6px}
+.psn-dot:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.psn-line{width:16px}
+/* V9 · elegida = contorno grueso en toda la tarjeta (el ::after del pulso, que
+   vuelve aquí al acabar) y la palabra «Elegido». Sin elegir, «Ajustar» no ocupa
+   sitio: lo usa «Al agregar: …» (.i-foot conserva sus 44 px). */
+.icard.sel::after{opacity:1;border-width:3px}
+.icard.sel .i-fit{color:var(--accent-ink);font-weight:600}
+.icard:not(.sel) .btn-ajustar{display:none}
+/* V10 · «Recomendado» es más largo que «Resuelto»: si la píldora no da, se abrevia. */
+.rec-lbl{letter-spacing:-.02em;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* V8 · en el paso 2 nada baja de 13 px. El color ya es --muted-ink: dentro de
+   .screen, --light y --muted apuntan a él (TINTAS sobre vidrio). Las reservas
+   de altura en px suben con la letra. */
+.global-tracker :is(.gt-lbl,.gt-bar-lbl,.gt-bar-val,.porque),
+#sc1 :is(.eyebrow,.meta-ey,.meta-ctx,.meta-tag,.meta-warn,.cat-nm,.cat-ht,.mp,.i-price,.i-fit,.i-size-val,.sz-pill,.rec-lbl,.btn-add,
+  .sugg-badge,.sugg-desc,.sugg-why,.sugg-macro-tag,.sugg-ok-lbl,.nudge-text,.form-error){font-size:13px}
+#sc1 .sugg-ok-lbl[style]{font-size:13px!important}
+.i-fit{min-height:17px;line-height:17px}
+.nudge-text{min-height:calc(13px * 1.55 * 2)}
+@media (max-width:560px){.nudge-text{min-height:calc(13px * 1.55 * 4)}}
+@media (max-width:340px){.nudge-text{min-height:calc(13px * 1.55 * 5)}}
+@media (min-width:561px) and (max-width:573px){.nudge-text{min-height:calc(13px * 1.55 * 3)}}
+@media (max-width:439px){.gt-bar-top{min-height:36px}}
+/* C3 + V2 · extras: las pastillas de «Ajustar» a todo el ancho de la fila (tres
+   por línea, 44 px), y debajo precio y botones. */
+.sugg-extra{flex-wrap:wrap}
+.sugg-extra>.size-pills{display:grid;flex:1 1 100%;margin-top:0}
+.sugg-extra>.sugg-controls{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end}
+.sugg-extra .sugg-price{margin-right:auto}
+.sugg-extra .sugg-why{margin-bottom:0}
+/* C1 · «Quitar» por línea del resumen y C30 · la salida del aviso médico:
+   botones con cara de enlace, 44 px de alto. */
+.res-quitar,.terms-link{min-height:44px;min-width:44px;padding:0;background:none;border:0;color:var(--accent-ink);font-family:var(--sans);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.res-quitar:focus-visible,.terms-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.terms-link{display:block;margin-top:8px;font-size:14px;text-align:left}
+.res-editar{margin-bottom:16px}
+#diario-comidas{margin-bottom:8px}

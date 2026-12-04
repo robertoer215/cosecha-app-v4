@@ -154,7 +154,7 @@ export function puntuar(item, palabras, q) {
   if (/ con (?!piel|hueso|cascara)/.test(n) && !q.includes(' con ')) p -= 18;
   const est = item.alimento?.estado;
   if (est === 'cocido' || est === 'listo para comer') p += 6;
-  if ((est === 'crudo' || /\bcrud[oa]s?\b/.test(n)) && GRANO.test(n) && !q.includes('crud')) p -= 30;
+  if ((est === 'crudo' || /\bcrud[oa]s?\b/.test(n)) && GRANO.test(n) && !q.includes('crud')) p -= 45;
   // A igual pieza, la versión «sin piel» es la que se registra (pechuga).
   if (n.includes('sin piel')) p += 4;
   // Lo entre paréntesis aclara, no alarga: «Leche entera (3.25% grasa)» es
@@ -735,14 +735,13 @@ let manual = manualVacio();
 let verMasSeccion = null;   // sección de resultados desplegada entera
 
 const numManual = v => (Number.isFinite(parseFloat(v)) && parseFloat(v) >= 0 ? parseFloat(v) : 0);
-// La cifra viva bajo los campos: las kcal que saldrán (siempre 4P+4C+9G).
-function textoManualKcal() {
-  if (manual.modo === 'kcal') {
-    const m = macrosDeKcal(numManual(manual.kcal));
-    return `${Math.round(kcalDerivada(m))} kcal · ${txtMacros(m)} (estimado)`;
-  }
-  return `${Math.round(kcalDerivada({ prot: numManual(manual.prot), carb: numManual(manual.carb), gras: numManual(manual.gras) }))} kcal`;
-}
+// La cifra viva bajo los campos: las kcal que saldrán (siempre 4P+4C+9G) y,
+// con solo calorías, los macros que se van a anotar.
+const macrosManual = () => (manual.modo === 'kcal'
+  ? macrosDeKcal(numManual(manual.kcal))
+  : { prot: numManual(manual.prot), carb: numManual(manual.carb), gras: numManual(manual.gras) });
+const textoManualKcal = () => `${Math.round(kcalDerivada(macrosManual()))} kcal`;
+const textoManualEst = () => `Se anota como estimado: ${txtMacros(macrosManual())} (20 % proteína, 50 % carbohidratos y 30 % grasa).`;
 
 // Nombre + macros (o solo kcal) + cifra viva + error: los mismos campos al
 // registrar a mano y al corregir después una entrada registrada así.
@@ -758,7 +757,7 @@ function htmlCamposManual() {
     </div>
     ${kcal
       ? `<div class="dia-campo">${campo('kcal', 'Calorías — kcal', manual.kcal, 5000)}</div>
-         <p class="dia-vacio-s">Repartimos las calorías en 20 % proteína, 50 % carbohidratos y 30 % grasa. Queda marcado como estimado.</p>`
+         <p class="dia-vacio-s" data-zona="manual-est">${textoManualEst()}</p>`
       : `<div class="form-grid">
           ${campo('prot', 'Proteína — g', manual.prot)}
           ${campo('carb', 'Carbohidratos — g', manual.carb)}
@@ -776,7 +775,7 @@ function htmlManual() {
     ${manual.codigo ? `<p class="dia-vacio-s dia-codigo-aviso">${manual.sinBase
       ? 'No se pudo cargar la base de códigos.'
       : `El código ${esc(manual.codigo)} no está en la base.`} Regístralo una vez con los datos de su etiqueta y la próxima vez que lo escanees se agrega solo.</p>` : ''}
-    <p class="dia-vacio-s dia-campo">Escribe lo que comiste y sus macros (de la etiqueta o tu app de confianza). Si solo sabes las calorías, también sirve.</p>
+    <p class="dia-vacio-s">Escribe lo que comiste y sus macros (de la etiqueta o tu app de confianza). Si solo sabes las calorías, también sirve.</p>
     ${htmlCamposManual()}
     <button type="button" class="btn btn-main dia-cta" data-accion="manual-confirmar">Agregar a ${COMIDA_LBL[comidaDestino].toLowerCase()}</button>`;
 }
@@ -1172,7 +1171,9 @@ function anunciarResultados() {
     if (!el || !zona) return;
     if (normalizarTexto(consulta) === '') { el.textContent = ''; return; }
     const n = zona.querySelectorAll('[data-accion="resultado"]').length;
-    el.textContent = n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}` : 'Sin resultados';
+    if (zona.querySelector('[data-accion="codigo-escrito"]')) el.textContent = 'Parece un código de barras';
+    else if (zona.querySelector('.dia-parcial')) el.textContent = `Sin coincidencia exacta. ${n} parecidos`;
+    else el.textContent = n ? `${n} ${n === 1 ? 'resultado' : 'resultados'}` : 'Sin resultados';
   }, 450);
 }
 
@@ -1209,8 +1210,9 @@ function htmlResultados() {
       </div>`;
     }
     parcial = `<div class="dia-estado dia-parcial">
-      <p class="dia-vacio-s">No encontramos «${esc(q)}». Quizá buscabas:</p>
+      <p class="dia-vacio-s">No encontramos «${esc(q)}».</p>
       ${manualBtn}
+      <p class="dia-vacio-s">Quizá buscabas:</p>
     </div>`;
     g = par.grupos;
     q = par.consulta;
@@ -1346,7 +1348,7 @@ function htmlDetalle() {
         <button type="button" class="dia-paso" data-accion="cant-mas" aria-label="Aumentar cantidad">${MAS}</button>
         <span class="dia-cant-unidad">${unidad}</span>
       </div>
-    </div>` : htmlCamposManual();
+    </div>` : `<div class="dia-campo">${htmlCamposManual()}</div>`;
   const cta = det.modo === 'nuevo' ? `Agregar a ${COMIDA_LBL[det.comida].toLowerCase()}` : 'Guardar cambios';
   return `<div class="dia-sub-hd">
       <button type="button" class="dia-volver" data-accion="detalle-volver">${CHEV}<span>${det.modo === 'nuevo' ? 'Buscar' : 'Diario'}</span></button>
@@ -1454,6 +1456,7 @@ function render() {
 }
 
 function alClick(ev) {
+  alFoco(ev);
   const btn = ev.target.closest('[data-accion]');
   if (!btn) return;
   const a = btn.dataset.accion;
@@ -1633,6 +1636,8 @@ function alInput(ev) {
     manual[ev.target.dataset.campo] = ev.target.value;
     const z = raiz.querySelector('[data-zona="manual-kcal"]');
     if (z) z.textContent = textoManualKcal();
+    const est = raiz.querySelector('[data-zona="manual-est"]');
+    if (est) est.textContent = textoManualEst();
   } else if (rol === 'detalle-cantidad') {
     const c = raiz.querySelector('#dia-cantidad');
     if (c && c.getAttribute('aria-invalid') === 'true') { c.removeAttribute('aria-invalid'); raiz.querySelector('#dia-cant-error')?.remove(); }
@@ -1643,14 +1648,12 @@ function alInput(ev) {
   }
 }
 
-// Al tocar la cantidad se selecciona el número entero: lo tecleado lo
-// REEMPLAZA (antes «1» + «1.5» daba 11.5 tazas). El segundo select() va un
-// frame después porque Safari deshace la selección al soltar el dedo.
+// Al enfocar o tocar la cantidad se selecciona el número entero: lo tecleado
+// lo REEMPLAZA (antes «1» + «1.5» daba 11.5 tazas). También en el click: un
+// segundo toque con el campo ya enfocado no dispara focus, y Safari deshace
+// la selección del focus al soltar el dedo.
 function alFoco(ev) {
-  const t = ev.target;
-  if (t.dataset?.rol !== 'detalle-cantidad') return;
-  t.select();
-  requestAnimationFrame(() => { if (document.activeElement === t) t.select(); });
+  if (ev.target.dataset?.rol === 'detalle-cantidad') ev.target.select();
 }
 
 function alChange(ev) {

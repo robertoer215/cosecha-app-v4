@@ -283,7 +283,7 @@
 .dia-repetir-suelto{margin-top:16px;border:1px solid var(--border);border-radius:var(--r-md)}
 /* Coincidencias parciales: el aviso pegado a la lista que explica. */
 .dia-parcial{padding-bottom:0}
-.dia-parcial .btn{margin-top:10px}
+.dia-parcial .btn{margin:10px 0 16px}
 /* Tu semana, día por día: etiqueta · barra contra la meta (scaleX, nunca width) · kcal. */
 .dia-sem-dia{display:grid;grid-template-columns:76px 1fr 88px;align-items:center;gap:10px;min-height:44px;padding:6px 20px;border-top:1px solid var(--border)}
 .dia-sem-dia:first-child{border-top:none}

@@ -1,7 +1,7 @@
 // Tests de las funciones puras de calc.js — correr con: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { precio, mac, calcularMeta, metaManualComida, metaManualTotal, recomendarSize } from '../js/calc.js';
+import { precio, mac, calcularMeta, metaManualComida, metaManualTotal, recomendarSize, kcalDeMacros, veredictoPlato, UMBRAL_G } from '../js/calc.js';
 import { ING, FACT_ACTIVIDAD, FACT_OBJETIVO, FACT_MACRO, FOOD_COST_OBJETIVO, PASO_DIFERENCIA_COSTE } from '../js/data.js';
 
 const OBJETIVOS = Object.keys(FACT_OBJETIVO);
@@ -142,4 +142,25 @@ test('recomendarSize devuelve solo tamaños válidos y no produce NaN con meta d
     const s = recomendarSize(it, metaCero);
     assert.ok([0.5, 1, 1.5].includes(s), `tamaño inválido ${s} para ${it.id}`);
   }
+});
+
+// ---------- lo que Pedir MUESTRA: kcal derivadas y veredicto ----------
+
+test('kcalDeMacros: 4P+4C+9G redondeado, la misma cuenta del Diario y de la meta', () => {
+  assert.equal(kcalDeMacros({ prot: 47, carb: 93, gras: 19.8 }), Math.round(47 * 4 + 93 * 4 + 19.8 * 9));
+  const m = calcularMeta({ sexo: 'femenino', edad: 30, peso: 60, altura: 165, comidas: 3, objetivo: 'mantener', actividad: 'moderado' });
+  assert.equal(kcalDeMacros(m), m.kcal);
+});
+
+test('veredictoPlato: balanceado solo con los tres macros dentro de ±UMBRAL_G', () => {
+  const meta = { prot: 40, carb: 90, gras: 20 };
+  assert.deepEqual(veredictoPlato({ prot: 40 + UMBRAL_G, carb: 90 - UMBRAL_G, gras: 20.4 }, meta), { ok: true, texto: 'Tu plato está balanceado ✓' });
+  assert.equal(veredictoPlato({ prot: 40 - UMBRAL_G - 1, carb: 90, gras: 20 }, meta).texto, 'Le falta proteína');
+  assert.equal(veredictoPlato({ prot: 40, carb: 80, gras: 20 }, meta).texto, 'Le faltan carbos');
+  assert.equal(veredictoPlato({ prot: 40, carb: 90, gras: 26 }, meta).texto, 'Vas pasado de grasas');
+  assert.equal(veredictoPlato({ prot: 30, carb: 0, gras: 3.5 }, meta).texto, 'Le faltan proteína, carbos y grasas');
+  assert.equal(veredictoPlato({ prot: 30, carb: 90, gras: 30 }, meta).texto, 'Le falta proteína y vas pasado de grasas');
+  assert.equal(veredictoPlato({ prot: 50, carb: 100, gras: 20 }, meta).ok, false);
+  // Sin números: es la frase para quien no quiere leer gramos.
+  for (const p of [0, 30, 40, 60]) for (const g of [0, 20, 40]) assert.doesNotMatch(veredictoPlato({ prot: p, carb: 50, gras: g }, meta).texto, /\d/);
 });

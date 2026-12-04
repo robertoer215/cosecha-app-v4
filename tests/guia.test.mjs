@@ -14,6 +14,14 @@ test('guía: sale el primer consejo no visto cuyo elemento está a la vista', ()
   assert.equal(new Set(TIPS.map(t => t.id)).size, TIPS.length, 'ids repetidos');
 });
 
+test('guía: «Todo a un toque» espera mientras el formulario del perfil está a la vista', () => {
+  const todos = new Set(TIPS.map(t => t.id));
+  todos.delete('pestanas');
+  const ver = pantalla => sel => (pantalla.has(sel) ? { sel } : null);
+  assert.equal(siguiente(todos, ver(new Set(['.tabbar', '#sc0.active']))), null);
+  assert.equal(siguiente(todos, ver(new Set(['.tabbar']))).tip.id, 'pestanas');
+});
+
 test('guía: lo visto sobrevive a la migración y la basura se descarta', () => {
   assert.deepEqual(migrar({ preferencias: { guia: ['hoy-perfil', 3, null] } }).preferencias.guia, ['hoy-perfil']);
   assert.equal('guia' in migrar({ preferencias: { guia: 'x' } }).preferencias, false);
