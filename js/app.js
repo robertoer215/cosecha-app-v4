@@ -1267,7 +1267,7 @@ window.setSzB = function(id,cat,k){
 
 function renderSugg() {
   if(!Object.keys(selBase).length){
-    $('sugg-wrap').innerHTML=`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-lbl" style="padding:1.25rem;font-size:12px;font-family:Inter,sans-serif;color:var(--muted)">Selecciona ingredientes en los pasos anteriores para ver sugerencias.</div></div></div>`;
+    $('sugg-wrap').innerHTML=`<div class="sugg-box"><div class="sugg-ok"><div class="sugg-ok-lbl" style="padding:1.25rem;font-size:12px;font-family:var(--sans);color:var(--muted)">Selecciona ingredientes en los pasos anteriores para ver sugerencias.</div></div></div>`;
     return;
   }
   const t=totals();
@@ -1686,7 +1686,7 @@ function pintarResumen() {
   // "Porción 3 porciones (3 Estándar)" era redundante: si el tamaño ya habla
   // de porciones, va tal cual; solo las piezas simples llevan el prefijo.
   const szTxt=sz=>/porci/i.test(sz)?sz:`Porción ${sz.toLowerCase()}`;
-  const instHTML=insts.map((it,i)=>`<div class="qr-inst-item"><div class="qr-inst-num">${i+1}</div><div><div class="qr-inst-text">${it.name}${it.isExtra?' <span style="font-size:10px;color:var(--accent);font-family:Inter,sans-serif">(extra)</span>':''}</div><div class="qr-inst-detail">${szTxt(it.sz)} · <strong>${it.g}g</strong> · ${it.cat}</div></div></div>`).join('');
+  const instHTML=insts.map((it,i)=>`<div class="qr-inst-item"><div class="qr-inst-num">${i+1}</div><div><div class="qr-inst-text">${it.name}${it.isExtra?' <span style="font-size:10px;color:var(--accent);font-family:var(--sans)">(extra)</span>':''}</div><div class="qr-inst-detail">${szTxt(it.sz)} · <strong>${it.g}g</strong> · ${it.cat}</div></div></div>`).join('');
   const prediccion = predecirPropuesta();
   $('res-content').innerHTML=`
     <div class="res-wrap">${rows}<div class="res-total"><div class="res-total-lbl" id="res-total-lbl">Total a pagar</div><div class="res-total-val" id="res-total-val">$${total} MXN</div></div></div>

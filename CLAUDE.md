@@ -128,6 +128,20 @@ Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 - El perfil conserva sus preselecciones («Perder grasa», «Moderado»): Roberto no aprobó
   quitarlas.
 
+## Tipografía: Mona Sans + Hubot Sans (5-dic-2026)
+- Roberto eligió entre 3 propuestas (`documentos/propuestas-tipografia-2026-12-05.html`);
+  antes probó y descartó Funnel Display, Inter Tight Black y Red Hat Mono.
+- **Mona Sans** = todo el texto (`--sans`; `--mono` ahora apunta a lo mismo). Ancho 112 %
+  con `font-stretch` en el `body`. **Hubot Sans 700** = títulos y números de 20 px o más
+  (`font-family:var(--titulo)`, `font-weight:var(--peso-titulo)`).
+- Ambas de GitHub, OFL, variables (peso 200–900, ancho 75–125 %), servidas desde
+  `assets/fonts/` (subset latin). Licencia en `assets/fonts/OFL.txt`.
+- Con `tabular-nums`, Mona Sans dibuja el cero tachado (Ø) en números chicos: aceptado.
+- Si cambias fonts.css o styles.css, sube el `?v=` del `@import` y del `<link>`: Safari
+  guarda la copia vieja y cae a Helvetica sin avisar.
+- Basier Circle (la de Honest Greens) es de pago: licencia web desde 15 € en Atipo; para
+  app nativa hay que escribirles.
+
 ## Arquitectura de Pedir (heredada)
 - `index.html` — markup, sin lógica inline salvo onclick que llaman funciones globales
 - `css/styles.css` — todos los estilos. Paleta crema + acento naranja (#C05A1F)

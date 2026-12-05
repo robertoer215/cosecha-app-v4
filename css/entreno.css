@@ -17,8 +17,8 @@
 
 /* ── Cabeceras: mismos papeles tipográficos que .eyebrow/.stitle/.ssub ────── */
 .en-ey{font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--muted-ink);margin-bottom:12px}
-.en-titulo{font-size:24px;font-weight:300;letter-spacing:-.9px;line-height:1.1;margin:0 0 8px;color:var(--text)}
-.en-sub{font-size:14px;font-weight:350;letter-spacing:-.3px;color:var(--muted-ink);line-height:1.55;margin:0 0 24px}
+.en-titulo{font-size:24px;font-weight:var(--peso-titulo);letter-spacing:0;line-height:1.1;margin:0 0 8px;color:var(--text);font-family:var(--titulo)}
+.en-sub{font-size:14px;font-weight:400;letter-spacing:0;color:var(--muted-ink);line-height:1.55;margin:0 0 24px}
 /* El mono es SOLO rótulo en mayúscula con tracking (regla de la hoja base);
    las cifras vivas van en Inter con tabular-nums, como en toda la app. */
 .en-sec-lbl{font-family:var(--mono);font-size:9px;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted-ink);margin:28px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
@@ -26,7 +26,7 @@
 .en-aviso-storage{margin-top:14px;padding:12px 16px;border:1px solid var(--danger);border-radius:var(--r-sm);color:var(--danger);font-size:12px;line-height:1.5}
 
 /* ── Botones del módulo (pareja .btn-main/.btn-ghost de la hoja base) ─────── */
-.en-btn{font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:-.3px;padding:12px 24px;min-height:44px;border-radius:var(--r-pill);cursor:pointer;border:none;transition:background-color .25s,color .25s,border-color .25s,transform .18s}
+.en-btn{font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:0;padding:12px 24px;min-height:44px;border-radius:var(--r-pill);cursor:pointer;border:none;transition:background-color .25s,color .25s,border-color .25s,transform .18s}
 .en-btn-main{background:var(--accent-ink);color:#fff;box-shadow:var(--lift-cta);width:100%}
 .en-btn-main:hover{background:var(--accent-deep)}
 .en-btn-main:active{transform:scale(.985)}
@@ -39,13 +39,13 @@
 .en-peligro{background:none;border:none;min-height:44px;padding:12px;color:var(--danger);font-family:var(--sans);font-size:12px;cursor:pointer}
 /* «Volver» igual que en Diario (.dia-volver): naranja de acción y peso 500. En gris
    parecía un rótulo, no algo que se toca. */
-.en-volver{display:inline-flex;align-items:center;gap:4px;background:none;border:none;min-height:44px;padding:10px 12px 10px 0;margin-bottom:8px;color:var(--accent-ink);font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:-.2px;cursor:pointer}
+.en-volver{display:inline-flex;align-items:center;gap:4px;background:none;border:none;min-height:44px;padding:10px 12px 10px 0;margin-bottom:8px;color:var(--accent-ink);font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:0;cursor:pointer}
 .en-volver svg{width:20px;height:20px}
 .en-volver:hover{color:var(--accent-deep)}
 
 /* ── Subpestañas Rutinas · Biblioteca · Historial (patrón .sub-toggle) ────── */
 .en-tabs{display:flex;gap:1px;background:var(--border);border:1px solid var(--border);border-radius:var(--r-pill);margin-bottom:20px}
-.en-tab{flex:1;min-height:44px;padding:9px 8px;text-align:center;background:var(--bg);border:0;cursor:pointer;font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:-.3px;color:var(--muted-ink);transition:background-color .2s}
+.en-tab{flex:1;min-height:44px;padding:9px 8px;text-align:center;background:var(--bg);border:0;cursor:pointer;font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:0;color:var(--muted-ink);transition:background-color .2s}
 .en-tab:hover{background:var(--surface)}
 .en-tab-on{background:var(--accent-ink);color:#fff}
 .en-tab:first-child{border-radius:var(--r-pill) 0 0 var(--r-pill)}
@@ -176,7 +176,7 @@
 @keyframes en-hoja-entra{from{transform:translateY(100%)}to{transform:none}}
 .en-hoja-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
 .en-hoja-cab .en-ed-mas{margin:-6px -10px 0 0}
-.en-hoja-tit{margin:0;font-size:20px;font-weight:400;letter-spacing:-.4px;color:var(--text)}
+.en-hoja-tit{margin:0;font-size:20px;font-weight:var(--peso-titulo);letter-spacing:0;color:var(--text);font-family:var(--titulo)}
 .en-hoja-sub{margin:2px 0 0;font-size:13px;color:var(--muted-ink)}
 .en-hoja-ops{display:grid;gap:8px;margin:0;padding:0;border:0}
 /* Las reglas globales de label e input de styles.css (rótulo de 9 px en
@@ -235,7 +235,7 @@
 
 /* ── Sesión en vivo ──────────────────────────────────────────────────────── */
 .en-vivo-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:20px}
-.en-crono{font-size:20px;font-weight:300;letter-spacing:-.5px;color:var(--text);font-variant-numeric:tabular-nums;padding-top:22px;white-space:nowrap}
+.en-crono{font-size:20px;font-weight:var(--peso-titulo);letter-spacing:0;color:var(--text);font-variant-numeric:tabular-nums;padding-top:22px;white-space:nowrap;font-family:var(--titulo)}
 .en-ej{border:1px solid var(--border);border-radius:var(--r-md);padding:14px 14px 10px;margin-bottom:12px;background:var(--bg)}
 .en-ej-hd{display:flex;align-items:center;margin-bottom:10px}
 /* El nombre ocupa toda la cabecera y parte en dos líneas antes que cortarse (pedido de Roberto, 31-oct-2026). */
@@ -292,7 +292,7 @@
 .en-descanso{position:fixed;left:8px;right:8px;bottom:calc(56px + env(safe-area-inset-bottom));z-index:120;max-width:704px;margin:0 auto;display:flex;align-items:center;justify-content:center;gap:14px;min-height:96px;padding:10px calc(var(--gutter) - 8px);background:rgba(255,255,255,.9);border-radius:var(--r-hielo);-webkit-backdrop-filter:var(--hielo-filtro);backdrop-filter:var(--hielo-filtro);box-shadow:inset 0 0 0 1px var(--hielo-borde),var(--hielo-luz),var(--hielo-sombra)}
 .en-descanso[hidden]{display:none}
 .en-d-circulo{width:76px;height:76px;border-radius:50%;background:var(--accent-ink);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0}
-.en-d-tiempo{font-size:20px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.1}
+.en-d-tiempo{font-size:20px;font-weight:var(--peso-titulo);letter-spacing:0;font-variant-numeric:tabular-nums;line-height:1.1;font-family:var(--titulo)}
 .en-d-lbl{font-size:8px;letter-spacing:1px;text-transform:uppercase;line-height:1.4}
 .en-d-aj{min-width:48px;min-height:48px;border:1px solid var(--border-strong);border-radius:var(--r-pill);background:var(--bg);color:var(--text);font-family:var(--sans);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color .2s}
 .en-d-aj:hover{background:var(--accent-soft)}
@@ -306,7 +306,7 @@
 .en-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--border);border-radius:var(--r-md);margin-top:16px}
 .en-stat{text-align:center;padding:16px 4px;border-right:1px solid var(--border)}
 .en-stat:last-child{border-right:none}
-.en-stat-val{display:block;font-size:26px;font-weight:300;letter-spacing:-1px;color:var(--text);font-variant-numeric:tabular-nums}
+.en-stat-val{display:block;font-size:26px;font-weight:var(--peso-titulo);letter-spacing:0;color:var(--text);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
 .en-stat-lbl{display:block;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted-ink);margin-top:5px;font-family:var(--mono)}
 .en-g-fila{display:grid;grid-template-columns:minmax(72px,auto) 1fr 28px;gap:12px;align-items:center;min-height:30px}
 .en-g-nombre{font-size:12px;color:var(--text)}
@@ -407,7 +407,7 @@ html:has(.en-guardar-pie){scroll-padding-bottom:calc(140px + env(safe-area-inset
 .en-foco-lbl{font-family:var(--mono);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-ink)}
 .en-foco-anillo[data-estado="activo"] .en-foco-lbl{color:var(--green)}
 .en-foco-anillo[data-estado="descanso"] .en-foco-lbl{color:var(--accent-ink)}
-.en-foco-t{font-size:56px;font-weight:300;letter-spacing:-2px;line-height:1;color:var(--text);font-variant-numeric:tabular-nums}
+.en-foco-t{font-size:56px;font-weight:var(--peso-titulo);letter-spacing:0;line-height:1;color:var(--text);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
 /* Círculo SIEMPRE en el mismo sitio: tres columnas (1fr · círculo · 1fr) y los
    ±15 en la derecha, apilados (+ arriba). Al entrar o salir del descanso solo
    aparecen o se van los botones; la altura de la fila la marca el círculo, así
@@ -428,7 +428,7 @@ html:has(.en-guardar-pie){scroll-padding-bottom:calc(140px + env(safe-area-inset
 .en-foco-stats{display:grid;grid-template-columns:repeat(3,1fr);width:100%;border:0;border-top:1px solid var(--border);background:none;padding:12px 0;cursor:pointer;font-family:var(--sans)}
 .en-foco-stats > span{display:flex;flex-direction:column;align-items:center;gap:2px;border-right:1px solid var(--border)}
 .en-foco-stats > span:last-child{border-right:0}
-.en-foco-stats b{font-size:22px;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+.en-foco-stats b{font-size:22px;font-weight:var(--peso-titulo);color:var(--text);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
 .en-foco-stats small{font-family:var(--mono);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-ink)}
 .en-foco-btn{min-height:56px;font-size:15px}
 .en-foco-fin{text-align:center}
@@ -522,7 +522,7 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
    separaciones más compactos. El botón fijo queda solo como red de seguridad. */
 .en-vivo-foco .en-vivo-hd{margin-bottom:12px;align-items:center}
 .en-vivo-foco .en-ey{display:none}
-.en-vivo-foco .en-titulo{font-size:20px;letter-spacing:-.4px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-vivo-foco .en-titulo{font-size:20px;letter-spacing:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .en-vivo-foco .en-crono{padding-top:0}
 .en-vivo-foco .en-vivo-tabs{margin-bottom:16px}
 .en-foco{gap:14px}
@@ -553,7 +553,7 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
 .en-periodo-on{background:var(--accent-ink);color:#fff;font-weight:500}
 .en-periodo-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .en-kpi{display:flex;align-items:baseline;gap:6px;margin:2px 0 8px}
-.en-kpi-n{font-size:44px;font-weight:500;letter-spacing:-1.5px;line-height:1;color:var(--text);font-variant-numeric:tabular-nums}
+.en-kpi-n{font-size:44px;font-weight:var(--peso-titulo);letter-spacing:0;line-height:1;color:var(--text);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
 .en-kpi-u{font-size:16px;color:var(--muted-ink)}
 .en-cambio{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:var(--r-pill);background:var(--surface);font-size:12px;font-weight:500;color:var(--muted-ink)}
 .en-cambio svg{width:14px;height:14px}
@@ -576,7 +576,7 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
 .en-pr-n{font-size:14px;color:var(--text);line-height:1.3}
 .en-pr-f{font-size:12px;color:var(--muted-ink)}
 .en-pr-v{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:var(--muted-ink);font-variant-numeric:tabular-nums}
-.en-pr-v b{font-size:20px;font-weight:500;color:var(--text)}
+.en-pr-v b{font-size:20px;font-weight:var(--peso-titulo);color:var(--text);font-family:var(--titulo)}
 .en-pr-v small{font-size:12px}
 .en-pr-chev{width:18px;height:18px;color:var(--muted-ink);flex-shrink:0}
 .en-pr-fila:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -623,7 +623,7 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
 .en-foco-stats{cursor:default}
 .en-foco-st{display:flex;flex-direction:column;align-items:center;gap:2px;border-right:1px solid var(--border);padding:0 6px}
 .en-foco-st:last-child{border-right:0}
-.en-foco-in{width:100%;max-width:84px;min-height:44px;border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--bg);text-align:center;font-family:var(--sans);font-size:22px;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+.en-foco-in{width:100%;max-width:84px;min-height:44px;border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--bg);text-align:center;font-family:var(--sans);font-size:22px;font-weight:var(--peso-titulo);color:var(--text);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
 .en-foco-in:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .en-foco-in[aria-invalid="true"]{border-color:var(--danger)}
 .en-foco-rango,.en-ej-rango{margin:0;padding:0 12px 10px;font-size:12px;color:var(--muted-ink);text-align:center}
@@ -688,7 +688,7 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
 .en-nc::before{content:"";position:absolute;inset:0;border-radius:inherit;background-image:var(--grano);mix-blend-mode:soft-light;opacity:.5;pointer-events:none}
 .en-nc>*{position:relative}
 .en-nc-ico{width:18px;height:18px}
-.en-nc-nom{margin-top:4px;font-size:12px;font-weight:500;letter-spacing:-.2px;line-height:16px;white-space:nowrap}
+.en-nc-nom{margin-top:4px;font-size:12px;font-weight:500;letter-spacing:0;line-height:16px;white-space:nowrap}
 .en-nc-num{margin-top:6px}
 .en-nc-num .puntos{width:auto;height:22px}
 .en-nc-sub{margin-top:5px;font-size:11px;font-weight:500;line-height:13px;white-space:nowrap}

@@ -26,7 +26,7 @@
 .dia-fecha-btn:disabled{opacity:.35;cursor:default}
 .dia-fecha-btn:disabled:hover{background:var(--bg)}
 .dia-fecha-centro{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}
-.dia-fecha-lbl{font-size:14px;font-weight:500;letter-spacing:-.3px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dia-fecha-lbl{font-size:14px;font-weight:500;letter-spacing:0;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dia-hoy-btn{min-height:44px;padding:4px 12px;background:var(--accent-soft);border:1px solid var(--accent);
   border-radius:var(--r-pill);color:var(--accent-ink);font-family:var(--sans);font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0}
 .dia-hoy-btn:hover{background:var(--surface)}
@@ -39,28 +39,28 @@
 .dia-pg-hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .dia-pg-lbl{font-family:var(--mono);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-ink)}
 .dia-pg-n{margin:8px 0 0;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
-.dia-pg-num{font-size:34px;font-weight:500;letter-spacing:-1px;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums}
-.dia-pg-u{font-size:15px;letter-spacing:-.2px;color:var(--text)}
-.dia-pg-sub{font-size:13px;letter-spacing:-.2px;color:var(--muted-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dia-pg-num{font-size:34px;font-weight:var(--peso-titulo);letter-spacing:0;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
+.dia-pg-u{font-size:15px;letter-spacing:0;color:var(--text)}
+.dia-pg-sub{font-size:13px;letter-spacing:0;color:var(--muted-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dia-barras{padding:14px 20px 18px;display:grid;gap:12px}
 /* Si rótulo, cifras y estado no caben en un renglón (pantalla de 320 con cifras de
    cuatro dígitos), el estado baja al siguiente, siempre pegado a la derecha. */
 .dia-mac-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin-bottom:6px}
-.dia-mac-ratio{font-size:12px;letter-spacing:-.2px;color:var(--muted-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.dia-mac-est{margin-left:auto;font-size:13px;font-weight:600;letter-spacing:-.2px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
-.dia-restante{padding:0 20px 16px;margin:0;font-size:12px;letter-spacing:-.2px;color:var(--muted-ink);font-variant-numeric:tabular-nums}
+.dia-mac-ratio{font-size:12px;letter-spacing:0;color:var(--muted-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dia-mac-est{margin-left:auto;font-size:13px;font-weight:600;letter-spacing:0;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dia-restante{padding:0 20px 16px;margin:0;font-size:12px;letter-spacing:0;color:var(--muted-ink);font-variant-numeric:tabular-nums}
 /* El canal de kcal en la vista semanal: el mismo naranja de tinta que rotula
    ENERGÍA en el panel de meta de Pedir (.mn-lbl.k). */
 .dia-bk{background:var(--accent-ink)}
 
 /* ── Pregunta única de comidas por día ──────────────────────────────────── */
 .dia-pregunta-body{padding:14px 20px 16px}
-.dia-pregunta-body p{margin:0 0 12px;font-size:12px;letter-spacing:-.2px;line-height:1.55;color:var(--text)}
+.dia-pregunta-body p{margin:0 0 12px;font-size:12px;letter-spacing:0;line-height:1.55;color:var(--text)}
 
 /* ── Píldoras propias (porciones del alimento, comidas por día) ─────────── */
 .dia-pills{display:flex;flex-wrap:wrap;gap:8px}
 .dia-pill{min-height:44px;padding:8px 14px;background:var(--bg);border:1px solid var(--border);
-  border-radius:var(--r-pill);color:var(--text);font-family:var(--sans);font-size:12px;letter-spacing:-.2px;cursor:pointer}
+  border-radius:var(--r-pill);color:var(--text);font-family:var(--sans);font-size:12px;letter-spacing:0;cursor:pointer}
 .dia-pill:hover{background:var(--surface)}
 /* Elegida = relleno en tinta, como las píldoras de tamaño de Pedir (.sz-on). */
 .dia-pill-on{background:var(--text);border-color:var(--text);color:var(--bg)}
@@ -83,10 +83,10 @@
 .dia-lista li:first-child .dia-entrada{border-top:none}
 .dia-entrada:hover{background:var(--surface)}
 .dia-e-main{min-width:0;display:flex;flex-direction:column;gap:2px}
-.dia-e-nm{font-size:13px;font-weight:500;letter-spacing:-.2px;color:var(--text)}
-.dia-e-sub{font-size:12px;letter-spacing:-.2px;color:var(--muted-ink);font-variant-numeric:tabular-nums}
+.dia-e-nm{font-size:13px;font-weight:500;letter-spacing:0;color:var(--text)}
+.dia-e-sub{font-size:12px;letter-spacing:0;color:var(--muted-ink);font-variant-numeric:tabular-nums}
 .dia-e-kcal{flex-shrink:0;font-size:12px;color:var(--text);font-variant-numeric:tabular-nums}
-.dia-vacia{margin:0;padding:14px 16px;font-size:12px;letter-spacing:-.2px;color:var(--muted-ink)}
+.dia-vacia{margin:0;padding:14px 16px;font-size:12px;letter-spacing:0;color:var(--muted-ink)}
 
 /* ── Chips (recientes/frecuentes y "repetir lo de ayer") ────────────────── */
 .dia-chips-zona{margin:20px 0 8px}
@@ -95,13 +95,13 @@
   padding:7px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);
   font-family:var(--sans);text-align:left;cursor:pointer}
 .dia-chip:hover{border-color:var(--accent)}
-.dia-chip-nm{font-size:12px;font-weight:500;letter-spacing:-.2px;color:var(--text)}
-.dia-chip-sub{font-size:12px;letter-spacing:-.2px;color:var(--muted-ink);font-variant-numeric:tabular-nums}
+.dia-chip-nm{font-size:12px;font-weight:500;letter-spacing:0;color:var(--text)}
+.dia-chip-sub{font-size:12px;letter-spacing:0;color:var(--muted-ink);font-variant-numeric:tabular-nums}
 
 /* ── Subpantallas (buscador, detalle, semana) ───────────────────────────── */
 .dia-sub-hd{margin-bottom:14px}
 .dia-volver{min-height:44px;display:inline-flex;align-items:center;gap:4px;padding:0 10px 0 2px;
-  background:none;border:none;color:var(--accent-ink);font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:-.2px;cursor:pointer}
+  background:none;border:none;color:var(--accent-ink);font-family:var(--sans);font-size:13px;font-weight:500;letter-spacing:0;cursor:pointer}
 .dia-volver svg{width:20px;height:20px}
 .dia-sub-titulo{margin-bottom:14px}
 .dia-lbl{display:block;margin-bottom:6px}
@@ -116,7 +116,7 @@
 .dia-cant-fila{display:flex;align-items:center;gap:10px}
 /* «Medida» no rotula un campo, sino el grupo de píldoras: mismo aspecto que un <label>. */
 .dia-lbl-txt{margin-bottom:8px;font-family:var(--mono);font-size:12px;font-weight:400;letter-spacing:.04em;line-height:1.35;text-transform:uppercase;color:var(--muted-ink)}
-.dia-cant-fila input{width:84px;flex-shrink:0;padding:6px 0;text-align:center;font-size:24px;font-weight:500;letter-spacing:-.5px;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.dia-cant-fila input{width:84px;flex-shrink:0;padding:6px 0;text-align:center;font-size:24px;font-weight:var(--peso-titulo);letter-spacing:0;font-variant-numeric:tabular-nums;-moz-appearance:textfield;font-family:var(--titulo)}
 .dia-cant-fila input::-webkit-outer-spin-button,.dia-cant-fila input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .dia-paso{width:48px;height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
   background:var(--bg);border:1px solid var(--border-strong);border-radius:var(--r-pill);color:var(--text);cursor:pointer;
@@ -127,14 +127,14 @@
 .dia-paso:disabled{opacity:.35;cursor:default}
 .dia-paso:disabled:hover{background:var(--bg)}
 .dia-paso:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.dia-cant-unidad{flex:1;min-width:0;margin-left:4px;font-size:14px;letter-spacing:-.2px;line-height:1.3;color:var(--text)}
+.dia-cant-unidad{flex:1;min-width:0;margin-left:4px;font-size:14px;letter-spacing:0;line-height:1.3;color:var(--text)}
 /* La reserva de dos líneas evita el salto cuando aparece la línea de los
    gramos totales o la de "la etiqueta difiere". */
 .dia-vivo{min-height:58px;margin-bottom:20px;padding:14px 16px;background:var(--surface);
   border:1px solid var(--border);border-radius:var(--r-md)}
 /* Las calorías van primero y en grande: es la cifra que cambia al mover la cantidad. */
-.dia-vivo-macros{margin-top:2px;font-size:13px;letter-spacing:-.2px;color:var(--text);font-variant-numeric:tabular-nums}
-.dia-vivo-kcal{font-size:22px;font-weight:500;letter-spacing:-.5px;line-height:1.2;color:var(--accent-deep);font-variant-numeric:tabular-nums}
+.dia-vivo-macros{margin-top:2px;font-size:13px;letter-spacing:0;color:var(--text);font-variant-numeric:tabular-nums}
+.dia-vivo-kcal{font-size:22px;font-weight:var(--peso-titulo);letter-spacing:0;line-height:1.2;color:var(--accent-deep);font-variant-numeric:tabular-nums;font-family:var(--titulo)}
 .dia-vivo-g{margin-top:2px;font-size:12px;color:var(--muted-ink);font-variant-numeric:tabular-nums}
 .dia-vivo-etq{margin-top:6px;font-size:12px;line-height:1.5;color:var(--accent-deep)}
 .dia-cta{width:100%;margin-top:4px}
@@ -149,8 +149,8 @@
 .dia-vacio{display:flex;flex-direction:column;align-items:flex-start;gap:10px;
   padding:24px 20px;margin-bottom:24px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md)}
 .dia-vacio svg{width:28px;height:28px;color:var(--accent-ink)}
-.dia-vacio-t{margin:0;font-size:16px;font-weight:500;letter-spacing:-.4px;color:var(--text)}
-.dia-vacio-s{margin:0;font-size:12px;letter-spacing:-.2px;line-height:1.55;color:var(--muted-ink)}
+.dia-vacio-t{margin:0;font-size:16px;font-weight:500;letter-spacing:0;color:var(--text)}
+.dia-vacio-s{margin:0;font-size:12px;letter-spacing:0;line-height:1.55;color:var(--muted-ink)}
 .dia-vacio .btn{margin-top:6px}
 
 /* ── Tus datos (exportar / importar) ────────────────────────────────────── */
@@ -163,10 +163,10 @@
 .dia-datos-chev svg{width:16px;height:16px}
 .dia-datos[open] .dia-datos-sum .dia-datos-chev{transform:rotate(90deg)}
 .dia-datos-body{padding:0 16px 16px}
-.dia-datos-body>p{margin:0 0 14px;font-size:12px;letter-spacing:-.2px;line-height:1.55;color:var(--muted-ink)}
+.dia-datos-body>p{margin:0 0 14px;font-size:12px;letter-spacing:0;line-height:1.55;color:var(--muted-ink)}
 .dia-datos-botones{display:flex;flex-wrap:wrap;gap:10px}
 .dia-import-confirmar{margin-top:14px;padding:14px 16px;background:var(--accent-soft);border:1px solid var(--accent);border-radius:var(--r-sm)}
-.dia-import-confirmar p{margin:0 0 12px;font-size:12px;letter-spacing:-.2px;line-height:1.55;color:var(--text)}
+.dia-import-confirmar p{margin:0 0 12px;font-size:12px;letter-spacing:0;line-height:1.55;color:var(--text)}
 .dia-datos-ok{margin:12px 0 0;font-size:12px;color:var(--green)}
 /* El margen negativo de .form-error está pensado para los formularios de
    Pedir; aquí el error va después de los botones y necesita aire normal. */
@@ -181,9 +181,9 @@
   padding:6px 6px 6px 16px;background:var(--text);color:var(--bg);border-radius:var(--r-md);
   opacity:0;transform:translateY(8px);transition:opacity .2s ease-out,transform .2s ease-out}
 .dia-toast-on{opacity:1;transform:translateY(0)}
-.dia-toast-txt{flex:1;min-width:0;font-size:13px;letter-spacing:-.2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dia-toast-txt{flex:1;min-width:0;font-size:13px;letter-spacing:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .dia-toast-btn{min-height:44px;min-width:44px;padding:0 10px;flex-shrink:0;background:none;border:none;
-  color:var(--bg);font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:-.2px;
+  color:var(--bg);font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:0;
   text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:var(--r-pill)}
 
 /* ── Foco de teclado: el mismo aro naranja del resto de la app ──────────── */
@@ -205,7 +205,7 @@
 /* Registro a mano: el atajo discreto al final de los resultados y la cifra viva. */
 .dia-manual-link{display:block;width:100%;min-height:44px;margin-top:8px;background:none;border:0;color:var(--accent-ink);font-family:var(--sans);font-size:13px;text-align:left;cursor:pointer}
 .dia-manual-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.dia-manual-kcal{font-size:20px;font-weight:300;color:var(--text);font-variant-numeric:tabular-nums;margin:12px 0 4px}
+.dia-manual-kcal{font-size:20px;font-weight:var(--peso-titulo);color:var(--text);font-variant-numeric:tabular-nums;margin:12px 0 4px;font-family:var(--titulo)}
 
 /* ── Pasada UI/UX (2-oct) — mismo idioma visual que la Hoy cálida ─────────── */
 /* Tu día: la misma tarjeta cálida que Hoy (consistencia entre pestañas). */
@@ -221,7 +221,7 @@
    el +, con su palabra al lado porque aquí sí hay sitio (no hay subtotal). */
 .dia-comida-sola .dia-comida-hd{border-bottom:none}
 .dia-mas.dia-vacia-btn{width:auto;gap:4px;padding:0 16px 0 12px;background:var(--bg);border:1px solid var(--accent);
-  color:var(--accent-deep);font-family:var(--sans);font-size:14px;font-weight:500;letter-spacing:-.2px}
+  color:var(--accent-deep);font-family:var(--sans);font-size:14px;font-weight:500;letter-spacing:0}
 .dia-mas.dia-vacia-btn svg{width:18px;height:18px}
 .dia-mas.dia-vacia-btn:hover{background:var(--accent-soft)}
 /* «Repetir lo de ayer»: una fila como las del diario, con lo que trae y sus kcal. */
@@ -243,7 +243,7 @@
 /* ── Escáner de código de barras ─────────────────────────────────────────── */
 /* Botón con texto bajo el buscador: un ícono suelto dentro del campo no se descubría. */
 /* Efecto hielo: la misma pista de cristal y perilla que «Deslizar para descartar» (entreno.css). */
-.dia-escanear{position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:10px;padding:0 20px 0 56px;border:1px solid rgba(192,90,31,.3);border-radius:var(--r-pill);background:var(--hielo);box-shadow:var(--hielo-luz),var(--hielo-sombra);-webkit-backdrop-filter:var(--hielo-filtro);backdrop-filter:var(--hielo-filtro);color:var(--accent-deep);font-family:var(--sans);font-size:15px;font-weight:500;letter-spacing:-.2px;cursor:pointer;touch-action:manipulation;transition:transform .18s}
+.dia-escanear{position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:10px;padding:0 20px 0 56px;border:1px solid rgba(192,90,31,.3);border-radius:var(--r-pill);background:var(--hielo);box-shadow:var(--hielo-luz),var(--hielo-sombra);-webkit-backdrop-filter:var(--hielo-filtro);backdrop-filter:var(--hielo-filtro);color:var(--accent-deep);font-family:var(--sans);font-size:15px;font-weight:500;letter-spacing:0;cursor:pointer;touch-action:manipulation;transition:transform .18s}
 .dia-escanear svg{position:absolute;left:4px;top:50%;width:44px;height:44px;padding:11px;box-sizing:border-box;transform:translateY(-50%);border:1px solid rgba(255,255,255,.55);border-radius:50%;background:linear-gradient(155deg,#D9772F,var(--accent-deep));color:#fff;box-shadow:0 4px 12px rgba(95,45,14,.28),inset 0 1px 0 rgba(255,255,255,.45)}
 .dia-escanear:active{transform:scale(.98)}
 @media (prefers-reduced-motion:reduce){.dia-escanear{transition:none}.dia-escanear:active{transform:none}}
@@ -287,7 +287,7 @@
 /* Tu semana, día por día: etiqueta · barra contra la meta (scaleX, nunca width) · kcal. */
 .dia-sem-dia{display:grid;grid-template-columns:76px 1fr 88px;align-items:center;gap:10px;min-height:44px;padding:6px 20px;border-top:1px solid var(--border)}
 .dia-sem-dia:first-child{border-top:none}
-.dia-sem-lbl{display:flex;flex-direction:column;font-size:13px;letter-spacing:-.2px;color:var(--text)}
+.dia-sem-lbl{display:flex;flex-direction:column;font-size:13px;letter-spacing:0;color:var(--text)}
 .dia-sem-hoy{font-size:11px;color:var(--muted-ink)}
 .dia-sem-kcal{text-align:right;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dia-sem-sin{font-size:12px;color:var(--muted-ink)}
