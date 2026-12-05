@@ -9,7 +9,7 @@ import { puntos } from './puntos.js';
 
 // Súbela al cambiar diario/entreno (JS o CSS): Safari guarda la copia vieja y mezcla
 // versiones. Va también en el <link> y el <script> de index.html y en el @import de styles.css.
-const VERSION = '2026-12-05-cal';
+const VERSION = '2026-12-05-escaner';
 
 let meta = {}, selBase = {}, szBase = {}, selExtra = {}, szExtra = {};
 
@@ -109,6 +109,8 @@ async function montarModulo(tab) {
 window.goTab = async function(tab) {
   if (tab !== 'pedir') volverTrasPerfil = null;
   const vistas = { hoy: 'vista-hoy', pedir: 'vista-pedir', diario: 'vista-diario', entrenar: 'vista-entrenar' };
+  // La píldora de la barra se desliza a la pestaña nueva (CSS: .tab-pildora).
+  document.querySelector('.tabbar')?.style.setProperty('--tab-i', Object.keys(vistas).indexOf(tab));
   Object.entries(vistas).forEach(([k, id]) => {
     $(id).hidden = k !== tab;
     const btn = $('tab-' + k);

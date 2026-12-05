@@ -128,6 +128,17 @@ Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 - El perfil conserva sus preselecciones («Perder grasa», «Moderado»): Roberto no aprobó
   quitarlas.
 
+## Entrenar y Diario: deslizadores, íconos de nivel y transiciones (5-dic-2026)
+- «Empezar» de cada día de rutina es un deslizador ROJO (`htmlDesliza('empezar', …)` en
+  entreno.js → `pedirRutina`). Un toque no arranca; con teclado, Enter dos veces.
+- «Desliza para escanear» en Diario (naranja): mismo gesto, lógica propia en diario.js;
+  con teclado basta Enter.
+- Cuadros de nivel: solo nombre + ícono de puntos (`assets/niveles/*.png`, máscara blanca
+  teñida con currentColor). Intermedio = planta de 3 hojas. Escala de naranja a café.
+- Barra de pestañas: UNA píldora (`.tab-pildora`) que se desliza con `--tab-i`; el
+  contenido de cada pestaña entra con un desvanecido (solo opacidad).
+- Al cambiar un ícono, cámbiale el NOMBRE de archivo: la versión `?v=` no cubre imágenes.
+
 ## Diario: calendario del mes (5-dic-2026)
 - La fecha de arriba en Diario es un botón (`data-accion="ver-calendario"`) que abre la
   vista `calendario`: mes con días en verde (en tu meta) o rojo (fuera); tocar un día lo abre.

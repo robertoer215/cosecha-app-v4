@@ -1541,9 +1541,7 @@ function pintarPanelRutinas(panel) {
           return `<div class="en-rut-dia">
           ${dias.length > 1 ? `<div class="en-rut-dia-nom">${esc(d.nombre)}</div>` : ''}
           <ol class="en-rut-ejs">${filas.join('')}</ol>
-          <button type="button" class="en-btn en-btn-ghost" data-acc="rutina"
-            data-origen="${origen}" data-rid="${esc(r.id)}" data-dia="${i}"
-            aria-label="Empezar ${esc(r.nombre)}${dias.length > 1 ? ' · ' + esc(d.nombre) : ''}">Empezar ${dias.length > 1 ? '· ' + esc(d.nombre) : esc(r.nombre)}</button>
+          ${htmlDesliza('empezar', { origen, rid: r.id, dia: i, nombre: dias.length > 1 ? d.nombre : r.nombre })}
         </div>`; }).join('')}
       </div>
       ${origen === 'mia' ? `<div class="en-rut-borrar">
@@ -1553,10 +1551,11 @@ function pintarPanelRutinas(panel) {
     </details>`;
   };
   // Rutinas COSECHA: un cuadro por nivel; al tocarlo salen debajo sus rutinas,
-  // con las mismas tarjetas. Solo dice el nivel (pedido de Roberto, 5-dic-2026):
-  // el naranja se oscurece conforme sube el nivel.
+  // con las mismas tarjetas. Ícono de puntos (semilla, planta, árbol) y el nombre
+  // (pedido de Roberto, 5-dic-2026); el naranja se oscurece conforme sube el nivel.
   const grupos = rutinasPorNivel(rutinasBase);
   const cuadroNivel = g => `<button type="button" class="en-nc en-nc-${g.nivel}" data-acc="nivel" data-nivel="${g.nivel}" aria-expanded="false" aria-controls="en-nc-lista">
+      <span class="en-nc-ico" aria-hidden="true"></span>
       <span class="en-nc-nom">${capital(g.nivel)}</span>
     </button>`;
   // Abrir, cerrar o cambiar de nivel se hace EN SITIO (sin repintar la pestaña):
@@ -1644,14 +1643,17 @@ function pintarPanelRutinas(panel) {
       render();
       return;
     }
-    if (b.dataset.acc === 'rutina') {
-      const lista = b.dataset.origen === 'mia' ? estado.entreno.rutinas : rutinasBase;
-      const r = lista.find(x => String(x.id) === b.dataset.rid);
-      const d = r?.dias?.[+b.dataset.dia];
-      // Antes de arrancar se elige el descanso entre series.
-      if (r && d) { inicioPendiente = { rutina: r, dia: d }; render(); window.scrollTo(0, 0); }
-    }
+    if (b.dataset.acc === 'rutina') pedirRutina(b.dataset);
   });
+}
+
+// Arranca el día de una rutina (data-origen, data-rid, data-dia). Antes de empezar
+// se elige el descanso entre series.
+function pedirRutina({ origen, rid, dia }) {
+  const lista = origen === 'mia' ? estado.entreno.rutinas : rutinasBase;
+  const r = lista.find(x => String(x.id) === rid);
+  const d = r?.dias?.[+dia];
+  if (r && d) { inicioPendiente = { rutina: r, dia: d }; render(); window.scrollTo(0, 0); }
 }
 
 // ── Elegir el descanso antes de empezar una rutina ──────────────────────────
@@ -4083,7 +4085,17 @@ const SVG_DESLIZA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 
 // Durante la sesión solo se ofrece terminar; descartar aparece ya terminada,
 // para que los dos gestos nunca queden juntos.
-function htmlDesliza(que = 'descartar') {
+function htmlDesliza(que = 'descartar', dia = null) {
+  if (que === 'empezar') {
+    // Empezar un día de rutina (5-dic-2026): mismo gesto, en rojo y con el nombre del día.
+    // Solo «Empezar» (Roberto): el día ya está escrito arriba; el brillo del texto y
+    // las » de la perilla dicen «desliza a la derecha». El nombre va en el aria-label.
+    const txt = 'Empezar';
+    return `<div class="en-desliza en-desliza-empezar" data-que="empezar" data-origen="${dia.origen}" data-rid="${esc(dia.rid)}" data-dia="${dia.dia}">
+    <span class="en-desliza-txt" aria-live="polite">${txt}</span>
+    <button type="button" class="en-desliza-perilla" aria-label="Empezar ${esc(dia.nombre)}: desliza a la derecha, o pulsa Enter dos veces">${SVG_DESLIZA}</button>
+  </div>`;
+  }
   const verbo = que === 'terminar' ? 'Terminar' : 'Descartar';
   return `<div class="en-desliza en-desliza-${que}" data-que="${que}">
     <span class="en-desliza-txt" aria-live="polite">Desliza para ${que === 'terminar' ? 'terminar el entreno' : 'descartar'}</span>
@@ -4093,7 +4105,10 @@ function htmlDesliza(que = 'descartar') {
 
 if (typeof document !== 'undefined') {
   let arrastre = null;   // { pista, x0, x, max }
-  const cumplir = pista => { if (sesion) (pista.dataset.que === 'terminar' ? terminarSesion : pedirDescartar)(pista); };
+  const cumplir = pista => {
+    if (pista.dataset.que === 'empezar') { pedirRutina(pista.dataset); return; }
+    if (sesion) (pista.dataset.que === 'terminar' ? terminarSesion : pedirDescartar)(pista);
+  };
   const poner = (pista, x, max) => {
     pista.style.setProperty('--x', `${x}px`);
     pista.style.setProperty('--p', max > 0 ? x / max : 0);

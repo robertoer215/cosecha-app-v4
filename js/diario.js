@@ -1318,10 +1318,10 @@ function htmlBuscar() {
         <input type="search" id="dia-buscar-input" data-rol="buscar-input" value="${esc(consulta)}"
           placeholder="Busca un alimento o escanéalo" autocomplete="off">
       </div>
-      <button type="button" class="dia-escanear" data-accion="escanear">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
-        <span>Escanear código de barras</span>
-      </button>
+      <div class="dia-desliza">
+        <span class="dia-desliza-txt">Desliza para escanear</span>
+        <button type="button" class="dia-desliza-perilla" aria-label="Escanear código de barras: desliza a la derecha, o pulsa Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></button>
+      </div>
     </div>
     <div data-zona="sugeridos"${normalizarTexto(consulta) === '' ? '' : ' hidden'}>${htmlRepetir(comidaDestino, true)}${htmlChips()}</div>
     <div data-zona="resultados">${htmlResultados()}</div>
@@ -1538,7 +1538,45 @@ function render() {
   }
 }
 
+function escanear() {
+  cargarCodigos();   // en paralelo con la cámara: listo cuando haya lectura
+  import('./escaner.js').then(m => m.abrirEscaner({ alLeer: codigoLeido }));
+}
+
+// «Desliza para escanear» (5-dic-2026): el mismo gesto que «Empezar» en Entrenar.
+// Arrastrar la perilla hasta el final abre la cámara; un toque suelto no hace nada.
+// Con teclado o lector de pantalla (clic sin puntero) basta Enter: escanear no borra nada.
+let arrastre = null;   // { pista, x0, x, max }
+function ponerDesliza(pista, x, max) {
+  pista.style.setProperty('--x', `${x}px`);
+  pista.style.setProperty('--p', max > 0 ? x / max : 0);
+}
+function alTomarDesliza(ev) {
+  const perilla = ev.target.closest?.('.dia-desliza-perilla');
+  if (!perilla) return;
+  const pista = perilla.parentElement;
+  arrastre = { pista, x0: ev.clientX, x: 0, max: pista.clientWidth - perilla.offsetWidth - 8 };
+  pista.classList.add('dia-desliza-toma');
+  perilla.setPointerCapture?.(ev.pointerId);
+}
+function alMoverDesliza(ev) {
+  if (!arrastre) return;
+  arrastre.x = Math.max(0, Math.min(arrastre.max, ev.clientX - arrastre.x0));
+  ponerDesliza(arrastre.pista, arrastre.x, arrastre.max);
+}
+function alSoltarDesliza(completo) {
+  if (!arrastre) return;
+  const { pista, x, max } = arrastre;
+  arrastre = null;
+  pista.classList.remove('dia-desliza-toma');
+  if (completo && max > 0 && x >= max * 0.92) {
+    ponerDesliza(pista, max, max);
+    setTimeout(() => { escanear(); ponerDesliza(pista, 0, max); }, 160);
+  } else ponerDesliza(pista, 0, max);
+}
+
 function alClick(ev) {
+  if (ev.target.closest?.('.dia-desliza-perilla') && ev.detail === 0) { escanear(); return; }
   alFoco(ev);
   const btn = ev.target.closest('[data-accion]');
   if (!btn) return;
@@ -1575,8 +1613,7 @@ function alClick(ev) {
       irVista('dia');
       break;
     case 'escanear':
-      cargarCodigos();   // en paralelo con la cámara: listo cuando haya lectura
-      import('./escaner.js').then(m => m.abrirEscaner({ alLeer: codigoLeido }));
+      escanear();
       break;
     case 'codigo-escrito':
       import('./escaner.js').then(m => {
@@ -1777,6 +1814,10 @@ export function initDiario(opts) {
     raiz.addEventListener('input', alInput);
     raiz.addEventListener('change', alChange);
     raiz.addEventListener('focusin', alFoco);
+    raiz.addEventListener('pointerdown', alTomarDesliza);
+    document.addEventListener('pointermove', alMoverDesliza);
+    document.addEventListener('pointerup', () => alSoltarDesliza(true));
+    document.addEventListener('pointercancel', () => alSoltarDesliza(false));
     // Con la app abierta en dos pestañas, lo registrado en una no se pierde
     // por un persistir() de la otra con memoria vieja: se relee al instante
     // (sin sacar al usuario de la subpantalla en la que está).

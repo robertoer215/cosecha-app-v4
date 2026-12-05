@@ -675,8 +675,7 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
 
 /* ── Rutinas COSECHA por nivel (24-nov-2026; solo el nombre desde 5-dic-2026) ──
    Tres cuadros «almohada»: el sol --ember arriba que se funde en el color del nivel.
-   Rectángulo alto con el nombre abajo: arriba va el ícono del nivel (Roberto manda
-   el estilo). Escala de naranja que se oscurece con el nivel: Principiante
+   Rectángulo alto: arriba el ícono de puntos del nivel, abajo el nombre. Escala de naranja que se oscurece con el nivel: Principiante
    suave con tinta --text (6,0:1 en el centro), Intermedio --accent (blanco 4,8:1) y Avanzado
    --text, el barro oscuro (blanco 10:1). Son botones: al tocar uno salen debajo
    sus rutinas. El abierto se marca con doble aro y una flecha, no solo con color. */
@@ -688,13 +687,21 @@ body:has(.en-descanso:not([hidden])) .en-fpie{bottom:calc(56px + 98px + env(safe
 .en-nc-avanzado{--c:var(--text);color:#fff}
 .en-nc::before{content:"";position:absolute;inset:0;border-radius:inherit;background-image:var(--grano);mix-blend-mode:soft-light;opacity:.5;pointer-events:none}
 .en-nc>*{position:relative}
+/* Íconos de puntos de Roberto (assets/niveles): PNG blanco cuyo alfa son los puntos,
+   usado como máscara para que tome el color del texto del cuadro (barro sobre el
+   naranja suave, blanco sobre los oscuros). */
+.en-nc-ico{width:76px;height:76px;margin:auto 0 10px;background:currentColor;
+  -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+.en-nc-principiante .en-nc-ico{--ico:url(../assets/niveles/principiante.png)}
+.en-nc-intermedio .en-nc-ico{--ico:url(../assets/niveles/intermedio-planta.png)}
+.en-nc-avanzado .en-nc-ico{--ico:url(../assets/niveles/avanzado.png)}
 .en-nc-nom{font-size:15px;font-weight:600;letter-spacing:0;line-height:20px;white-space:nowrap}
 .en-nc:active{transform:scale(.97)}
 .en-nc:focus-visible{outline:2px solid var(--text);outline-offset:3px}
 .en-nc-on{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--text),0 18px 26px -18px rgba(95,45,14,.75),inset 0 1.5px 0 rgba(255,255,255,.5)}
 .en-nc-on:focus-visible{outline-offset:7px}
 .en-nc-on::after{content:"";position:absolute;left:50%;bottom:-15px;margin-left:-8px;border-left:8px solid transparent;border-right:8px solid transparent;border-top:9px solid var(--text)}
-@media (max-width:360px){.en-niveles{gap:8px}.en-nc-nom{font-size:13px}}
+@media (max-width:360px){.en-niveles{gap:8px}.en-nc-nom{font-size:13px}.en-nc-ico{width:64px;height:64px}}
 
 /* ── Entrenando no hay barra de pestañas (pedido de Roberto, 23-nov-2026) ─────
    Es el único momento en que desaparece: con la sesión abierta, un toque de más
@@ -848,3 +855,13 @@ body:has(#vista-entrenar .en-descanso:not([hidden])) .en-vivo-pie{bottom:calc(11
 /* Foco sin RIR: Serie · Kg · Reps en tres columnas, más anchas. */
 .en-foco-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .en-foco-in{font-size:24px}
+
+/* ── «Desliza para empezar · Día N» (pedido de Roberto, 5-dic-2026) ───────────
+   El mismo deslizador de hielo que «Desliza para terminar», en rojo (--danger)
+   para que contraste con el naranja de la app. Texto --danger sobre hielo ≥ 6:1.
+   Sale en todos los días de todas las rutinas (COSECHA y propias). */
+.en-desliza-empezar{max-width:none;margin:12px 0 0;border-color:rgba(170,49,35,.38)}
+.en-desliza-empezar::before{background:linear-gradient(90deg,rgba(170,49,35,.08),rgba(170,49,35,.34))}
+.en-desliza-empezar .en-desliza-txt{display:block;line-height:52px;text-align:center;font-size:16px;font-weight:600;letter-spacing:.02em;white-space:nowrap;padding:0 52px;
+  background-image:linear-gradient(90deg,var(--danger) 38%,#F0A08F 50%,var(--danger) 62%)}
+.en-desliza-empezar .en-desliza-perilla{background:linear-gradient(155deg,#D2493A,color-mix(in srgb,var(--danger) 80%,#000))}
