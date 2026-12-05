@@ -483,3 +483,32 @@ test('orden: el grano o la legumbre «crudo» va después de sus versiones cocid
   // La fruta cruda es lo normal: no baja.
   assert.equal(buscar(idx, 'manzana')[0].id, 'M1');
 });
+
+// ── Calendario del mes (5-dic-2026) ──────────────────────────────────────────
+import { veredictoDia, semanasDelMes, TOLERANCIA_DIA } from '../js/diario.js';
+
+test('veredictoDia: verde dentro de ±10 % de la meta, rojo fuera, sin color sin registro', () => {
+  const dia = kcal => ({ comida: [{ macros: { prot: 0, carb: kcal / 4, gras: 0 } }] });
+  assert.equal(TOLERANCIA_DIA, 0.10);
+  assert.equal(veredictoDia(dia(2000), 2000).estado, 'meta');
+  assert.equal(veredictoDia(dia(1800), 2000).estado, 'meta');      // justo −10 %
+  assert.equal(veredictoDia(dia(2200), 2000).estado, 'meta');      // justo +10 %
+  const corto = veredictoDia(dia(1700), 2000);
+  assert.equal(corto.estado, 'fuera');
+  assert.ok(corto.dif < 0);
+  assert.equal(veredictoDia(dia(2400), 2000).estado, 'fuera');     // pasarse de más también
+  assert.equal(veredictoDia(undefined, 2000).estado, 'sin');
+  assert.equal(veredictoDia({ comida: [] }, 2000).estado, 'sin');
+  assert.equal(veredictoDia(dia(2000), 0).estado, 'registro');     // sin meta no se califica
+});
+
+test('semanasDelMes: domingo primero, huecos en null y semanas completas', () => {
+  const dic = semanasDelMes(2026, 12);                 // 1-dic-2026 es martes
+  assert.deepEqual(dic[0].slice(0, 3), [null, null, '2026-12-01']);
+  assert.ok(dic.every(s => s.length === 7));
+  const dias = dic.flat().filter(Boolean);
+  assert.equal(dias.length, 31);
+  assert.equal(dias.at(-1), '2026-12-31');
+  assert.equal(semanasDelMes(2028, 2).flat().filter(Boolean).length, 29); // bisiesto
+  assert.equal(semanasDelMes(2026, 2)[0][0], '2026-02-01');              // 1-feb-2026 es domingo
+});

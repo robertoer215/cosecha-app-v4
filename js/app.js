@@ -7,6 +7,10 @@ import * as almacen from './almacen.js';
 import { iniciarGuia } from './guia.js';
 import { puntos } from './puntos.js';
 
+// Súbela al cambiar diario/entreno (JS o CSS): Safari guarda la copia vieja y mezcla
+// versiones. Va también en el <link> y el <script> de index.html y en el @import de styles.css.
+const VERSION = '2026-12-05-cal';
+
 let meta = {}, selBase = {}, szBase = {}, selExtra = {}, szExtra = {};
 
 // ── MODO IA ──────────────────────────────────────────────────────────────────
@@ -64,7 +68,7 @@ function cargarCSS(nombre) {
   if (!cssCargado[nombre]) {
     cssCargado[nombre] = new Promise(res => {
       const l = document.createElement('link');
-      l.rel = 'stylesheet'; l.href = `css/${nombre}.css`;
+      l.rel = 'stylesheet'; l.href = `css/${nombre}.css?v=${VERSION}`;
       l.onload = () => res();
       // Un CSS que falló no se cachea como cargado: el siguiente toque reintenta.
       l.onerror = () => { delete cssCargado[nombre]; l.remove(); res(); };
@@ -92,7 +96,7 @@ async function montarModulo(tab) {
   modulosMontados[tab] = 'montando';
   try {
     await cargarCSS(tab === 'diario' ? 'diario' : 'entreno');
-    const mod = await import(tab === 'diario' ? './diario.js' : './entreno.js');
+    const mod = await import(`./${tab === 'diario' ? 'diario' : 'entreno'}.js?v=${VERSION}`);
     (tab === 'diario' ? mod.initDiario : mod.initEntreno)({ raiz, getMeta: getMetaCompartida });
     modulosMontados[tab] = mod;
   } catch (e) {

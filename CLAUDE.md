@@ -128,6 +128,14 @@ Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 - El perfil conserva sus preselecciones («Perder grasa», «Moderado»): Roberto no aprobó
   quitarlas.
 
+## Diario: calendario del mes (5-dic-2026)
+- La fecha de arriba en Diario es un botón (`data-accion="ver-calendario"`) que abre la
+  vista `calendario`: mes con días en verde (en tu meta) o rojo (fuera); tocar un día lo abre.
+- Regla (`veredictoDia`, con test): «en tu meta» = kcal del día dentro de ±10 %
+  (`TOLERANCIA_DIA`) de la meta del día. Quedarse corto o pasarse cuenta como fuera.
+  Hoy no se califica (en curso); sin meta solo se marca si hubo registro.
+- Usa la meta ACTUAL para todos los días: no hay historial de metas.
+
 ## Tipografía: Mona Sans + Hubot Sans (5-dic-2026)
 - Roberto eligió entre 3 propuestas (`documentos/propuestas-tipografia-2026-12-05.html`);
   antes probó y descartó Funnel Display, Inter Tight Black y Red Hat Mono.
@@ -137,7 +145,7 @@ Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 - Ambas de GitHub, OFL, variables (peso 200–900, ancho 75–125 %), servidas desde
   `assets/fonts/` (subset latin). Licencia en `assets/fonts/OFL.txt`.
 - Con `tabular-nums`, Mona Sans dibuja el cero tachado (Ø) en números chicos: aceptado.
-- Si cambias fonts.css o styles.css, sube el `?v=` del `@import` y del `<link>`: Safari
+- Si cambias el CSS, sube el `?v=` del `@import`, del `<link>` y de `cargarCSS` (app.js): Safari
   guarda la copia vieja y cae a Helvetica sin avisar.
 - Basier Circle (la de Honest Greens) es de pago: licencia web desde 15 € en Atipo; para
   app nativa hay que escribirles.

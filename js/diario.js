@@ -364,6 +364,31 @@ export function resumenSemana(diario, dias, hoy) {
   return { filas, prom, n: usados.length, hoyExcluido: sinHoy.length > 0 && con.length > sinHoy.length, soloHoy: con.length === 1 && !sinHoy.length };
 }
 
+// Calendario del mes (5-dic-2026): ¿el día cumplió la meta? «En tu meta» = kcal
+// dentro de ±10 % de la meta del día; quedarse corto o pasarse de más cuenta como
+// fuera. Sin meta solo se sabe si hubo registro.
+export const TOLERANCIA_DIA = 0.10;
+export function veredictoDia(dia, metaKcal) {
+  const s = sumarDia(dia);
+  if (!(s.prot || s.carb || s.gras)) return { estado: 'sin', kcal: 0, dif: 0 };
+  if (!(metaKcal > 0)) return { estado: 'registro', kcal: s.kcal, dif: 0 };
+  const dif = s.kcal - metaKcal;
+  return { estado: Math.abs(dif) <= metaKcal * TOLERANCIA_DIA ? 'meta' : 'fuera', kcal: s.kcal, dif };
+}
+
+// Semanas de un mes (mes 1–12) en fechas ISO, domingo primero como «Tu semana»
+// de Hoy. null = hueco antes del día 1 o después del último.
+export function semanasDelMes(anio, mes) {
+  const pad = n => String(n).padStart(2, '0');
+  const celdas = Array(new Date(anio, mes - 1, 1).getDay()).fill(null);
+  const total = new Date(anio, mes, 0).getDate();
+  for (let d = 1; d <= total; d++) celdas.push(`${anio}-${pad(mes)}-${pad(d)}`);
+  while (celdas.length % 7) celdas.push(null);
+  const semanas = [];
+  for (let i = 0; i < celdas.length; i += 7) semanas.push(celdas.slice(i, i + 7));
+  return semanas;
+}
+
 // Suma días a una fecha ISO en hora LOCAL: el Date local absorbe el cambio de
 // mes/año y hoyISO() la vuelve a formatear con la misma regla del almacén.
 function sumarDias(fechaISO, delta) {
@@ -378,7 +403,8 @@ let raizCableada = null;    // contra doble init: los listeners se cuelgan una v
 let getMeta = null;         // la meta POR COMIDA, siempre del shell
 let estado = null;          // snapshot del almacén; cada mutación lo reemplaza
 let fecha = '';             // día visible ('YYYY-MM-DD')
-let vista = 'dia';          // 'dia' | 'buscar' | 'detalle' | 'semana'
+let vista = 'dia';          // 'dia' | 'buscar' | 'detalle' | 'semana' | 'calendario'
+let mesCal = '';            // mes visible en el calendario ('YYYY-MM')
 
 // Buscador
 let base = null;            // lista de alimentos (por 100 g) o null
@@ -412,6 +438,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => (
 const fmt1 = n => String(Math.round(n * 10) / 10);
 // «Prot 6.3 · Carb 0.6 · Grasa 5.3 g»: «P6.3 C0.6 G5.3» no lo entendía quien empieza.
 const txtMacros = (m, f = fmt1) => `Prot ${f(m.prot)} · Carb ${f(m.carb)} · Grasa ${f(m.gras)} g`;
+const ICO_CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 const MAS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
@@ -1129,7 +1156,7 @@ function htmlDia() {
   return `<nav class="dia-fechas" aria-label="Cambiar de día">
       <button type="button" class="dia-fecha-btn" data-accion="fecha-prev" aria-label="Día anterior">${CHEV}</button>
       <div class="dia-fecha-centro">
-        <span class="dia-fecha-lbl">${etiquetaFecha(fecha)}</span>
+        <button type="button" class="dia-fecha-lbl dia-fecha-cal" data-accion="ver-calendario" aria-label="${etiquetaFecha(fecha)}. Ver el calendario del mes">${ICO_CAL}<span>${etiquetaFecha(fecha)}</span></button>
         ${esHoy ? '' : '<button type="button" class="dia-hoy-btn" data-accion="fecha-hoy">Hoy</button>'}
       </div>
       <button type="button" class="dia-fecha-btn dia-fecha-sig" data-accion="fecha-next" aria-label="Día siguiente" ${esHoy ? 'disabled' : ''}>${CHEV}</button>
@@ -1427,6 +1454,58 @@ function htmlSemana() {
     </section>`;
 }
 
+// ── Calendario del mes ───────────────────────────────────────────────────────
+// Se abre tocando la fecha. Verde = en tu meta, rojo = fuera, sin color = sin
+// registro. Hoy no se califica (sigue en curso) y el futuro no se toca.
+
+function htmlCalendario() {
+  const hoy = almacen.hoyISO();
+  const [a, m] = mesCal.split('-').map(Number);
+  const meta = getMeta ? getMeta() : null;
+  const md = meta ? metaDelDia(meta, estado.perfil) : null;
+  const metaKcal = md && !md.pendiente ? md.kcal : 0;
+  const mesTxt = new Date(a, m - 1, 1).toLocaleDateString('es-MX', { month: 'long' });
+  const titulo = new Date(a, m - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }).replace(' de ', ' ');
+  const cuenta = { meta: 0, fuera: 0 };
+  const celdas = semanasDelMes(a, m).flat().map(f => {
+    if (!f) return '<span class="dia-cal-hueco" aria-hidden="true"></span>';
+    const n = Number(f.slice(8));
+    if (f > hoy) return `<span class="dia-cal-dia dia-cal-futuro" aria-hidden="true">${n}</span>`;
+    const v = veredictoDia(estado.diario[f], metaKcal);
+    const est = f === hoy && v.estado !== 'sin' ? 'curso' : v.estado;
+    if (est === 'meta' || est === 'fuera') cuenta[est]++;
+    const txt = { meta: 'en tu meta', fuera: v.dif < 0 ? 'debajo de tu meta' : 'arriba de tu meta',
+      sin: 'sin registro', registro: 'con registro', curso: 'hoy, en curso' }[est];
+    const kcal = v.estado === 'sin' ? '' : `, ${Math.round(v.kcal)} kcal`;
+    return `<button type="button" class="dia-cal-dia dia-cal-${est}${f === hoy ? ' dia-cal-hoy' : ''}${f === fecha ? ' dia-cal-sel' : ''}" data-accion="cal-dia" data-fecha="${f}" aria-label="${n} de ${mesTxt}: ${txt}${kcal}">${n}</button>`;
+  }).join('');
+  const resumen = metaKcal
+    ? `<p class="dia-cal-resumen"><b class="dia-cal-n-meta">${cuenta.meta}</b> ${cuenta.meta === 1 ? 'día' : 'días'} en tu meta · <b class="dia-cal-n-fuera">${cuenta.fuera}</b> fuera</p>`
+    : '<p class="dia-vacio-s dia-restante">Define tu meta en Pedir para ver en verde los días que la cumpliste.</p>';
+  return `<div class="dia-sub-hd">
+      <button type="button" class="dia-volver" data-accion="volver-dia">${CHEV}<span>Diario</span></button>
+    </div>
+    <h2 class="stitle dia-sub-titulo">Tu mes</h2>
+    <section class="gap-wrap dia-cal" aria-label="Calendario de ${titulo}">
+      <div class="dia-fechas dia-cal-nav">
+        <button type="button" class="dia-fecha-btn" data-accion="cal-prev" aria-label="Mes anterior">${CHEV}</button>
+        <div class="dia-fecha-centro"><span class="dia-fecha-lbl dia-cal-mes">${titulo}</span></div>
+        <button type="button" class="dia-fecha-btn dia-fecha-sig" data-accion="cal-next" aria-label="Mes siguiente" ${mesCal >= hoy.slice(0, 7) ? 'disabled' : ''}>${CHEV}</button>
+      </div>
+      ${resumen}
+      <div class="dia-cal-grid">
+        ${['D', 'L', 'M', 'M', 'J', 'V', 'S'].map(d => `<span class="dia-cal-sem" aria-hidden="true">${d}</span>`).join('')}
+        ${celdas}
+      </div>
+      <ul class="dia-cal-ley" aria-label="Qué significa cada color">
+        <li><i class="dia-cal-meta"></i>En tu meta (±10 %)</li>
+        <li><i class="dia-cal-fuera"></i>Fuera de tu meta</li>
+        <li><i class="dia-cal-sin"></i>Sin registro</li>
+      </ul>
+      <p class="dia-restante">Toca un día para ver lo que comiste.</p>
+    </section>`;
+}
+
 // ── Render y eventos (delegados: el innerHTML cambia, los listeners no) ──────
 
 // Re-render con innerHTML tira el foco del teclado a <body>: activar una
@@ -1448,6 +1527,7 @@ function render() {
   if (vista === 'buscar') zona.innerHTML = htmlBuscar();
   else if (vista === 'detalle') zona.innerHTML = htmlDetalle();
   else if (vista === 'semana') zona.innerHTML = htmlSemana();
+  else if (vista === 'calendario') zona.innerHTML = htmlCalendario();
   else if (vista === 'manual') zona.innerHTML = htmlManual();
   else zona.innerHTML = htmlDia();
   if (vista === 'buscar' && enfocarBuscador) {
@@ -1524,6 +1604,21 @@ function alClick(ev) {
       break;
     case 'ver-semana':
       irVista('semana');
+      break;
+    case 'ver-calendario':
+      mesCal = fecha.slice(0, 7);
+      irVista('calendario');
+      break;
+    case 'cal-prev':
+    case 'cal-next': {
+      const [ca, cm] = mesCal.split('-').map(Number);
+      const nuevo = almacen.hoyISO(new Date(ca, cm - 1 + (a === 'cal-next' ? 1 : -1), 1).getTime()).slice(0, 7);
+      if (a === 'cal-prev' || nuevo <= almacen.hoyISO().slice(0, 7)) { mesCal = nuevo; render(); }
+      break;
+    }
+    case 'cal-dia':
+      fecha = btn.dataset.fecha;
+      irVista('dia');
       break;
     case 'comidas-dia': {
       const n = Number(btn.dataset.n);

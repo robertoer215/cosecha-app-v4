@@ -38,7 +38,6 @@ import { crearDescanso, formatear, pedirWakeLock, liberarWakeLock,
          prepararAudio, avisarFin, pedirPermisoAvisos, avisosPorPreguntar, programarAvisoNativo,
          vibrarSerie } from './temporizador.js';
 import { resolvePreset, MODE_DRAWS } from './vendor/thinking-orbs.js';
-import { puntos } from './puntos.js';
 
 // ── Funciones puras (exportadas para tests/entreno.test.mjs) ─────────────────
 
@@ -1554,19 +1553,12 @@ function pintarPanelRutinas(panel) {
     </details>`;
   };
   // Rutinas COSECHA: un cuadro por nivel; al tocarlo salen debajo sus rutinas,
-  // con las mismas tarjetas. Las barras del icono dicen el nivel sin depender
-  // del color; la cifra de puntos es el número de rutinas (el texto lo repite).
+  // con las mismas tarjetas. Solo dice el nivel (pedido de Roberto, 5-dic-2026):
+  // el naranja se oscurece conforme sube el nivel.
   const grupos = rutinasPorNivel(rutinasBase);
-  const cuadroNivel = g => {
-    const n = g.rutinas.length, llenas = NIVELES.indexOf(g.nivel) + 1;
-    const barra = (i, x, y, h) => `<rect x="${x}" y="${y}" width="4" height="${h}" rx="1"${i > llenas ? ' opacity=".35"' : ''}/>`;
-    return `<button type="button" class="en-nc en-nc-${g.nivel}" data-acc="nivel" data-nivel="${g.nivel}" aria-expanded="false" aria-controls="en-nc-lista">
-      <svg class="en-nc-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${barra(1, 4, 14, 6)}${barra(2, 10, 10, 10)}${barra(3, 16, 5, 15)}</svg>
+  const cuadroNivel = g => `<button type="button" class="en-nc en-nc-${g.nivel}" data-acc="nivel" data-nivel="${g.nivel}" aria-expanded="false" aria-controls="en-nc-lista">
       <span class="en-nc-nom">${capital(g.nivel)}</span>
-      <span class="en-nc-num">${puntos(n)}</span>
-      <span class="en-nc-sub">${n === 1 ? '1 rutina' : n + ' rutinas'}</span>
     </button>`;
-  };
   // Abrir, cerrar o cambiar de nivel se hace EN SITIO (sin repintar la pestaña):
   // el foco se queda en el cuadro que se tocó.
   const pintarNivel = () => {

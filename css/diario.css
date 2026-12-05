@@ -291,3 +291,43 @@
 .dia-sem-hoy{font-size:11px;color:var(--muted-ink)}
 .dia-sem-kcal{text-align:right;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dia-sem-sin{font-size:12px;color:var(--muted-ink)}
+
+/* ── Calendario del mes (5-dic-2026) ─────────────────────────────────────────
+   La fecha de arriba es un botón: píldora suave con ícono para que se lea
+   tocable. Verde (--green) = en tu meta ±10 %, rojo (--danger) = fuera; los dos
+   con número blanco (≥ 6:1). Sin registro = solo el número. Hoy lleva aro
+   (sigue en curso, no se califica); el día abierto en Diario, aro de tinta. */
+.dia-fecha-cal{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:0 16px;
+  background:var(--accent-soft);border:1px solid var(--border);border-radius:var(--r-pill);font-family:var(--sans);cursor:pointer}
+.dia-fecha-cal svg{width:18px;height:18px;flex-shrink:0;color:var(--accent-ink)}
+.dia-fecha-cal span{overflow:hidden;text-overflow:ellipsis}
+.dia-fecha-cal:hover{background:var(--surface)}
+.dia-fecha-cal:focus-visible,.dia-cal-dia:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dia-cal{padding:14px 14px 16px}
+.dia-cal-nav{margin-bottom:8px}
+.dia-cal-mes{text-transform:capitalize;font-size:16px;font-weight:600}
+.dia-cal-resumen{margin:0 0 12px;text-align:center;font-size:14px;color:var(--muted-ink)}
+.dia-cal-resumen b{font-weight:600}
+.dia-cal-n-meta{color:var(--green)}
+.dia-cal-n-fuera{color:var(--danger)}
+.dia-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;justify-items:center}
+.dia-cal-sem{font-size:11px;font-weight:500;color:var(--muted-ink);padding-bottom:2px}
+.dia-cal-dia{width:100%;max-width:44px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  border:0;border-radius:50%;background:none;color:var(--text);font-family:var(--sans);font-size:14px;font-weight:500;
+  font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
+button.dia-cal-dia:hover{background:var(--surface)}
+.dia-cal-meta{background:var(--green);color:#fff}
+.dia-cal-fuera{background:var(--danger);color:#fff}
+button.dia-cal-meta:hover{background:var(--green)}
+button.dia-cal-fuera:hover{background:var(--danger)}
+.dia-cal-registro,.dia-cal-curso{background:var(--surface)}
+.dia-cal-sin{color:var(--muted-ink)}
+.dia-cal-futuro{color:var(--muted-ink);opacity:.4;cursor:default}
+.dia-cal-hoy{box-shadow:inset 0 0 0 2px var(--accent)}
+.dia-cal-sel{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.dia-cal-hoy.dia-cal-sel{box-shadow:inset 0 0 0 2px var(--accent),0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.dia-cal-ley{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;margin:16px 0 4px;padding:0;list-style:none;font-size:12px;color:var(--muted-ink)}
+.dia-cal-ley li{display:flex;align-items:center;gap:6px}
+.dia-cal-ley i{width:12px;height:12px;border-radius:50%}
+.dia-cal-ley .dia-cal-sin{box-shadow:inset 0 0 0 1.5px var(--border-strong)}
+.dia-cal .dia-restante{text-align:center;margin-top:8px}
