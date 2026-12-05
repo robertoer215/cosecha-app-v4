@@ -32,6 +32,7 @@
 // ═════════════════════════════════════════════════════════════════════════════
 
 import * as almacen from './almacen.js';
+import { conectarDesliza } from './desliza.js';
 import { construirMaestros, buscarMaestros, filtrosVacios, cuentaFiltros, marcarFiltro, quitarFiltro,
          partesMarcadas, zonasParaAfinar, nombreParte, nombreVariante, ZONAS, OPCIONES_FILTRO, NOMBRES_FILTRO } from './biblioteca.js';
 import { crearDescanso, formatear, pedirWakeLock, liberarWakeLock,
@@ -1643,12 +1644,11 @@ function pintarPanelRutinas(panel) {
       render();
       return;
     }
-    if (b.dataset.acc === 'rutina') pedirRutina(b.dataset);
   });
 }
 
-// Arranca el día de una rutina (data-origen, data-rid, data-dia). Antes de empezar
-// se elige el descanso entre series.
+// Arranca el día de una rutina desde su deslizador (data-origen, data-rid, data-dia).
+// Antes de empezar se elige el descanso entre series.
 function pedirRutina({ origen, rid, dia }) {
   const lista = origen === 'mia' ? estado.entreno.rutinas : rutinasBase;
   const r = lista.find(x => String(x.id) === rid);
@@ -4090,9 +4090,8 @@ function htmlDesliza(que = 'descartar', dia = null) {
     // Empezar un día de rutina (5-dic-2026): mismo gesto, en rojo y con el nombre del día.
     // Solo «Empezar» (Roberto): el día ya está escrito arriba; el brillo del texto y
     // las » de la perilla dicen «desliza a la derecha». El nombre va en el aria-label.
-    const txt = 'Empezar';
     return `<div class="en-desliza en-desliza-empezar" data-que="empezar" data-origen="${dia.origen}" data-rid="${esc(dia.rid)}" data-dia="${dia.dia}">
-    <span class="en-desliza-txt" aria-live="polite">${txt}</span>
+    <span class="en-desliza-txt" aria-live="polite">Empezar</span>
     <button type="button" class="en-desliza-perilla" aria-label="Empezar ${esc(dia.nombre)}: desliza a la derecha, o pulsa Enter dos veces">${SVG_DESLIZA}</button>
   </div>`;
   }
@@ -4104,40 +4103,11 @@ function htmlDesliza(que = 'descartar', dia = null) {
 }
 
 if (typeof document !== 'undefined') {
-  let arrastre = null;   // { pista, x0, x, max }
   const cumplir = pista => {
     if (pista.dataset.que === 'empezar') { pedirRutina(pista.dataset); return; }
     if (sesion) (pista.dataset.que === 'terminar' ? terminarSesion : pedirDescartar)(pista);
   };
-  const poner = (pista, x, max) => {
-    pista.style.setProperty('--x', `${x}px`);
-    pista.style.setProperty('--p', max > 0 ? x / max : 0);
-  };
-  document.addEventListener('pointerdown', e => {
-    const perilla = e.target.closest?.('.en-desliza-perilla');
-    if (!perilla) return;
-    const pista = perilla.parentElement;
-    arrastre = { pista, x0: e.clientX, x: 0, max: pista.clientWidth - perilla.offsetWidth - 8 };
-    pista.classList.add('en-desliza-toma');
-    perilla.setPointerCapture?.(e.pointerId);
-  });
-  document.addEventListener('pointermove', e => {
-    if (!arrastre) return;
-    arrastre.x = Math.max(0, Math.min(arrastre.max, e.clientX - arrastre.x0));
-    poner(arrastre.pista, arrastre.x, arrastre.max);
-  });
-  const soltar = completo => {
-    if (!arrastre) return;
-    const { pista, x, max } = arrastre;
-    arrastre = null;
-    pista.classList.remove('en-desliza-toma');
-    if (completo && max > 0 && x >= max * 0.92) {
-      poner(pista, max, max);
-      setTimeout(() => cumplir(pista), 160);   // deja ver la perilla llegar al final
-    } else poner(pista, 0, max);
-  };
-  document.addEventListener('pointerup', () => soltar(true));
-  document.addEventListener('pointercancel', () => soltar(false));
+  conectarDesliza('.en-desliza-perilla', cumplir);
   // Teclado y lectores de pantalla (clic sin puntero, detail 0): doble pulsación.
   // shortcut: VoiceOver táctil usa su gesto de arrastre; si hiciera falta, añadir una acción propia.
   document.addEventListener('click', e => {

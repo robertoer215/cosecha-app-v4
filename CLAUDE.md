@@ -131,8 +131,9 @@ Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 ## Entrenar y Diario: deslizadores, íconos de nivel y transiciones (5-dic-2026)
 - «Empezar» de cada día de rutina es un deslizador ROJO (`htmlDesliza('empezar', …)` en
   entreno.js → `pedirRutina`). Un toque no arranca; con teclado, Enter dos veces.
-- «Desliza para escanear» en Diario (naranja): mismo gesto, lógica propia en diario.js;
-  con teclado basta Enter.
+- «Desliza para escanear» en Diario (naranja): mismo gesto; con teclado basta Enter.
+- El gesto vive UNA vez en `js/desliza.js` (`conectarDesliza`); el CSS va por módulo
+  (`.en-desliza` y `.dia-desliza` son gemelos: se cargan en hojas distintas).
 - Cuadros de nivel: solo nombre + ícono de puntos (`assets/niveles/*.png`, máscara blanca
   teñida con currentColor). Intermedio = planta de 3 hojas. Escala de naranja a café.
 - Barra de pestañas: UNA píldora (`.tab-pildora`) que se desliza con `--tab-i`; el
@@ -156,8 +157,9 @@ Reporte: `../documentos/early-adopters-2026-12-04.md`. Decisiones de Roberto:
 - Ambas de GitHub, OFL, variables (peso 200–900, ancho 75–125 %), servidas desde
   `assets/fonts/` (subset latin). Licencia en `assets/fonts/OFL.txt`.
 - Con `tabular-nums`, Mona Sans dibuja el cero tachado (Ø) en números chicos: aceptado.
-- Si cambias el CSS, sube el `?v=` del `@import`, del `<link>` y de `cargarCSS` (app.js): Safari
-  guarda la copia vieja y cae a Helvetica sin avisar.
+- Si cambias CSS o JS, sube la versión en los 4 sitios: `VERSION` en app.js (la usan
+  `cargarCSS` y el import de diario/entreno), el `<link>` y el `<script>` de index.html
+  y el `@import` de styles.css. Safari guarda la copia vieja y mezcla versiones.
 - Basier Circle (la de Honest Greens) es de pago: licencia web desde 15 € en Atipo; para
   app nativa hay que escribirles.
 

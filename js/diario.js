@@ -29,6 +29,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import * as almacen from './almacen.js';
+import { conectarDesliza } from './desliza.js';
 // El mismo ±4 g por macro con el que el resumen de Pedir pinta "En tu meta":
 // un diario que marcara "fuera" con otro umbral contradiría a la otra pestaña.
 import { UMBRAL_G } from './calc.js';
@@ -1543,37 +1544,10 @@ function escanear() {
   import('./escaner.js').then(m => m.abrirEscaner({ alLeer: codigoLeido }));
 }
 
-// «Desliza para escanear» (5-dic-2026): el mismo gesto que «Empezar» en Entrenar.
-// Arrastrar la perilla hasta el final abre la cámara; un toque suelto no hace nada.
-// Con teclado o lector de pantalla (clic sin puntero) basta Enter: escanear no borra nada.
-let arrastre = null;   // { pista, x0, x, max }
-function ponerDesliza(pista, x, max) {
-  pista.style.setProperty('--x', `${x}px`);
-  pista.style.setProperty('--p', max > 0 ? x / max : 0);
-}
-function alTomarDesliza(ev) {
-  const perilla = ev.target.closest?.('.dia-desliza-perilla');
-  if (!perilla) return;
-  const pista = perilla.parentElement;
-  arrastre = { pista, x0: ev.clientX, x: 0, max: pista.clientWidth - perilla.offsetWidth - 8 };
-  pista.classList.add('dia-desliza-toma');
-  perilla.setPointerCapture?.(ev.pointerId);
-}
-function alMoverDesliza(ev) {
-  if (!arrastre) return;
-  arrastre.x = Math.max(0, Math.min(arrastre.max, ev.clientX - arrastre.x0));
-  ponerDesliza(arrastre.pista, arrastre.x, arrastre.max);
-}
-function alSoltarDesliza(completo) {
-  if (!arrastre) return;
-  const { pista, x, max } = arrastre;
-  arrastre = null;
-  pista.classList.remove('dia-desliza-toma');
-  if (completo && max > 0 && x >= max * 0.92) {
-    ponerDesliza(pista, max, max);
-    setTimeout(() => { escanear(); ponerDesliza(pista, 0, max); }, 160);
-  } else ponerDesliza(pista, 0, max);
-}
+// «Desliza para escanear» (5-dic-2026): el mismo gesto que «Empezar» en Entrenar
+// (js/desliza.js). El escáner se abre encima, así que la perilla vuelve a su sitio.
+// Con teclado o lector de pantalla basta Enter (alClick): escanear no borra nada.
+conectarDesliza('.dia-desliza-perilla', (pista, volver) => { escanear(); volver(); });
 
 function alClick(ev) {
   if (ev.target.closest?.('.dia-desliza-perilla') && ev.detail === 0) { escanear(); return; }
@@ -1814,10 +1788,6 @@ export function initDiario(opts) {
     raiz.addEventListener('input', alInput);
     raiz.addEventListener('change', alChange);
     raiz.addEventListener('focusin', alFoco);
-    raiz.addEventListener('pointerdown', alTomarDesliza);
-    document.addEventListener('pointermove', alMoverDesliza);
-    document.addEventListener('pointerup', () => alSoltarDesliza(true));
-    document.addEventListener('pointercancel', () => alSoltarDesliza(false));
     // Con la app abierta en dos pestañas, lo registrado en una no se pierde
     // por un persistir() de la otra con memoria vieja: se relee al instante
     // (sin sacar al usuario de la subpantalla en la que está).

@@ -9,7 +9,7 @@ import { puntos } from './puntos.js';
 
 // Súbela al cambiar diario/entreno (JS o CSS): Safari guarda la copia vieja y mezcla
 // versiones. Va también en el <link> y el <script> de index.html y en el @import de styles.css.
-const VERSION = '2026-12-05-escaner';
+const VERSION = '2026-12-05-limpieza';
 
 let meta = {}, selBase = {}, szBase = {}, selExtra = {}, szExtra = {};
 
